@@ -1,0 +1,271 @@
+"use client";
+
+import Link from "next/link";
+import { Terminal, Shield, Cpu, Github, Chrome, ArrowRight, RotateCw, CheckCircle2 } from "lucide-react";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+
+export default function Join() {
+  const router = useRouter();
+  const [email, setEmail] = useState("developer@node.local");
+  const [password, setPassword] = useState("password123");
+  const [isLoading, setIsLoading] = useState(false);
+  const [loginSuccess, setLoginSuccess] = useState(false);
+
+  const handleLogin = (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsLoading(true);
+    
+    // Simulate server connecting pipeline authentication
+    setTimeout(() => {
+      setIsLoading(false);
+      setLoginSuccess(true);
+      
+      setTimeout(() => {
+        router.push("/profile");
+      }, 1000);
+    }, 1800);
+  };
+
+  return (
+    <div className="relative min-h-screen flex items-stretch overflow-hidden">
+      
+      {/* Background glow elements */}
+      <div className="absolute top-1/4 left-1/4 w-96 h-96 rounded-full bg-brand-blue/5 blur-[120px] pointer-events-none" />
+
+      {/* Split screen content container */}
+      <div className="w-full grid grid-cols-1 lg:grid-cols-12">
+        
+        {/* LEFT COLUMN: Welcome panel with circuitry theme */}
+        <div className="hidden lg:flex lg:col-span-6 bg-[#04060c] border-r border-white/5 relative flex-col justify-between p-12 cyber-grid-dots overflow-hidden">
+          
+          {/* Futuristic Microchip Silicon Watermark */}
+          <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-20 z-0">
+            <svg width="400" height="400" viewBox="0 0 400 400" fill="none" className="w-full max-w-[340px] aspect-square text-brand-blue">
+              {/* Circuit pathways */}
+              <path d="M 50,200 L 150,200" stroke="currentColor" strokeWidth="1.5" strokeDasharray="4 4" />
+              <path d="M 350,200 L 250,200" stroke="currentColor" strokeWidth="1.5" strokeDasharray="4 4" />
+              <path d="M 200,50 L 200,150" stroke="currentColor" strokeWidth="1.5" strokeDasharray="4 4" />
+              <path d="M 200,350 L 200,250" stroke="currentColor" strokeWidth="1.5" strokeDasharray="4 4" />
+              
+              <path d="M 50,50 L 150,150" stroke="currentColor" strokeWidth="1" opacity="0.5" />
+              <path d="M 350,350 L 250,250" stroke="currentColor" strokeWidth="1" opacity="0.5" />
+              <path d="M 350,50 L 250,150" stroke="currentColor" strokeWidth="1" opacity="0.5" />
+              <path d="M 50,350 L 150,250" stroke="currentColor" strokeWidth="1" opacity="0.5" />
+
+              {/* Silicon Body */}
+              <rect x="130" y="130" width="140" height="140" rx="12" fill="#090f1d" stroke="currentColor" strokeWidth="2.5" className="shadow-lg" />
+              
+              {/* Outer pins */}
+              {/* Top pins */}
+              <rect x="150" y="118" width="8" height="12" rx="2" fill="currentColor" opacity="0.7" />
+              <rect x="175" y="118" width="8" height="12" rx="2" fill="currentColor" opacity="0.7" />
+              <rect x="200" y="118" width="8" height="12" rx="2" fill="currentColor" opacity="0.7" />
+              <rect x="217" y="118" width="8" height="12" rx="2" fill="currentColor" opacity="0.7" />
+              <rect x="242" y="118" width="8" height="12" rx="2" fill="currentColor" opacity="0.7" />
+
+              {/* Bottom pins */}
+              <rect x="150" y="270" width="8" height="12" rx="2" fill="currentColor" opacity="0.7" />
+              <rect x="175" y="270" width="8" height="12" rx="2" fill="currentColor" opacity="0.7" />
+              <rect x="200" y="270" width="8" height="12" rx="2" fill="currentColor" opacity="0.7" />
+              <rect x="217" y="270" width="8" height="12" rx="2" fill="currentColor" opacity="0.7" />
+              <rect x="242" y="270" width="8" height="12" rx="2" fill="currentColor" opacity="0.7" />
+
+              {/* Left pins */}
+              <rect x="118" y="150" width="12" height="8" rx="2" fill="currentColor" opacity="0.7" />
+              <rect x="118" y="175" width="12" height="8" rx="2" fill="currentColor" opacity="0.7" />
+              <rect x="118" y="200" width="12" height="8" rx="2" fill="currentColor" opacity="0.7" />
+              <rect x="118" y="217" width="12" height="8" rx="2" fill="currentColor" opacity="0.7" />
+              <rect x="118" y="242" width="12" height="8" rx="2" fill="currentColor" opacity="0.7" />
+
+              {/* Right pins */}
+              <rect x="270" y="150" width="12" height="8" rx="2" fill="currentColor" opacity="0.7" />
+              <rect x="270" y="175" width="12" height="8" rx="2" fill="currentColor" opacity="0.7" />
+              <rect x="270" y="200" width="12" height="8" rx="2" fill="currentColor" opacity="0.7" />
+              <rect x="270" y="217" width="12" height="8" rx="2" fill="currentColor" opacity="0.7" />
+              <rect x="270" y="242" width="12" height="8" rx="2" fill="currentColor" opacity="0.7" />
+
+              {/* Central Text on chip */}
+              <text x="200" y="208" textAnchor="middle" fill="currentColor" className="font-mono text-[10px] font-extrabold tracking-[0.25em]" opacity="0.8">HACKTRACK</text>
+            </svg>
+          </div>
+
+          {/* Top Logo */}
+          <Link href="/" className="flex items-center gap-2 group z-10">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/5 text-slate-400 group-hover:text-brand-blue transition-all duration-300">
+              <Terminal className="h-4 w-4" />
+            </div>
+            <span className="font-bold text-slate-200 group-hover:text-white transition-colors duration-300">
+              HackTrack
+            </span>
+          </Link>
+
+          {/* Core Branding Information */}
+          <div className="space-y-6 z-10 max-w-md my-auto">
+            
+            <h1 className="text-4xl font-extrabold tracking-tight text-white leading-tight">
+              Welcome to <span className="bg-gradient-to-r from-brand-blue to-brand-purple bg-clip-text text-transparent">the Nexus.</span>
+            </h1>
+            
+            <p className="text-slate-400 text-sm leading-relaxed font-normal">
+              Access the developer-centric opportunity platform. Precision tools, curated events, and intelligent matching await.
+            </p>
+
+            {/* System Status pulse */}
+            <div className="inline-flex items-center gap-2 px-3 py-1 bg-brand-blue/10 border border-brand-blue/20 text-brand-blue text-[10px] font-bold uppercase tracking-wider rounded-full">
+              <span className="h-1.5 w-1.5 rounded-full bg-brand-blue animate-pulse shadow-[0_0_8px_rgba(59,130,246,0.8)]" />
+              System Online
+            </div>
+
+          </div>
+
+          {/* Futuristic bottom visual placeholder representing deep-core operations */}
+          <div className="flex items-center gap-3 text-slate-600 text-xs font-semibold uppercase tracking-wider z-10">
+            <Cpu className="h-4.5 w-4.5 text-slate-500" />
+            <span>Decentralized Core // Version 2.0</span>
+          </div>
+
+          {/* Diagonal laser aesthetic lines */}
+          <div className="absolute top-0 right-0 w-[400px] h-[400px] bg-gradient-to-bl from-brand-blue/5 via-brand-purple/5 to-transparent rounded-full blur-[100px] pointer-events-none" />
+
+        </div>
+
+        {/* RIGHT COLUMN: Authentication credentials input */}
+        <div className="lg:col-span-6 flex flex-col justify-center items-center px-4 sm:px-6 lg:px-12 py-12 bg-background">
+          
+          <div className="w-full max-w-md space-y-8 glass-panel rounded-2xl p-8 border border-white/5 bg-[#090f1d]/50 shadow-xl">
+            
+            <div className="space-y-2 text-center lg:text-left">
+              <h2 className="text-2xl font-bold tracking-tight text-white">Authenticate</h2>
+              <p className="text-xs text-slate-400 font-semibold tracking-wide uppercase">
+                Enter your credentials to access the terminal.
+              </p>
+            </div>
+
+            {/* Simulated Authenticate Form */}
+            <form onSubmit={handleLogin} className="space-y-5">
+              
+              {/* Input: Email */}
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">
+                  Email Address
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full px-4 py-2.5 bg-[#090f1d] border border-white/5 rounded-xl text-slate-200 focus:outline-none focus:border-brand-blue/30 text-sm font-medium tracking-wide transition-all"
+                  placeholder="developer@node.local"
+                />
+              </div>
+
+              {/* Input: Password */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">
+                    Password
+                  </label>
+                  <Link href="/join?recovery=true" className="text-[10px] font-bold text-brand-blue hover:text-brand-purple tracking-wide uppercase">
+                    Forgot key?
+                  </Link>
+                </div>
+                <input
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full px-4 py-2.5 bg-[#090f1d] border border-white/5 rounded-xl text-slate-200 focus:outline-none focus:border-brand-blue/30 text-sm font-medium tracking-wide transition-all"
+                  placeholder="••••••••"
+                />
+              </div>
+
+              {/* Execute CTA Action */}
+              <button
+                type="submit"
+                disabled={isLoading || loginSuccess}
+                className={`w-full py-3 px-4 rounded-xl text-xs font-bold uppercase tracking-widest transition-all duration-300 flex items-center justify-center gap-2 ${
+                  loginSuccess
+                    ? "bg-brand-emerald/10 border border-brand-emerald/30 text-brand-emerald"
+                    : "bg-[#090f1d] border border-white/10 text-white hover:border-brand-blue/40 hover:bg-[#0c142c]"
+                }`}
+              >
+                {isLoading ? (
+                  <>
+                    <RotateCw className="h-4 w-4 animate-spin text-brand-blue" />
+                    Connecting Pipeline...
+                  </>
+                ) : loginSuccess ? (
+                  <>
+                    <CheckCircle2 className="h-4.5 w-4.5 text-brand-emerald fill-brand-emerald/10 animate-bounce" />
+                    Access Granted
+                  </>
+                ) : (
+                  <>
+                    Execute Login
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </>
+                )}
+              </button>
+
+            </form>
+
+            {/* Separator */}
+            <div className="relative py-2.5">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-white/5" />
+              </div>
+              <div className="relative flex justify-center text-[9px] font-extrabold uppercase tracking-widest">
+                <span className="bg-[#090f1d] px-3 text-slate-500">Or Initialize With</span>
+              </div>
+            </div>
+
+            {/* SSO Integrations */}
+            <div className="grid grid-cols-2 gap-4">
+              <button
+                onClick={() => {
+                  setIsLoading(true);
+                  setTimeout(() => {
+                    setIsLoading(false);
+                    setLoginSuccess(true);
+                    setTimeout(() => router.push("/profile"), 1000);
+                  }, 1200);
+                }}
+                className="flex items-center justify-center gap-2 py-2.5 px-4 bg-[#090f1d] border border-white/5 hover:border-white/10 rounded-xl text-xs font-semibold text-slate-300 hover:text-white transition-all"
+              >
+                <Github className="h-4 w-4" />
+                GitHub
+              </button>
+              <button
+                onClick={() => {
+                  setIsLoading(true);
+                  setTimeout(() => {
+                    setIsLoading(false);
+                    setLoginSuccess(true);
+                    setTimeout(() => router.push("/profile"), 1000);
+                  }, 1200);
+                }}
+                className="flex items-center justify-center gap-2 py-2.5 px-4 bg-[#090f1d] border border-white/5 hover:border-white/10 rounded-xl text-xs font-semibold text-slate-300 hover:text-white transition-all"
+              >
+                <Chrome className="h-4 w-4 text-brand-purple" />
+                Google
+              </button>
+            </div>
+
+            {/* Access details */}
+            <div className="text-center pt-2 text-xs font-medium text-slate-500">
+              No account found?{" "}
+              <Link href="/join?request=true" className="text-slate-300 hover:text-brand-blue transition-colors">
+                Request Access
+              </Link>
+            </div>
+
+          </div>
+
+        </div>
+
+      </div>
+
+    </div>
+  );
+}

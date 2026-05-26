@@ -1,0 +1,51 @@
+"use client";
+
+import PortalLayout from "@/components/PortalLayout";
+import AICommandWidget from "@/components/shared/AICommandWidget";
+import ForecastAnalyticsCard from "@/components/shared/ForecastAnalyticsCard";
+import { Laptop, Sparkles, Brain, Cpu, Compass, TrendingUp, AlertCircle, RefreshCw } from "lucide-react";
+import { useState } from "react";
+
+export default function FutureAICommandCenter() {
+  const [activeTab, setActiveTab] = useState<"forecast" | "synergy" | "trends">("forecast");
+
+  return (
+    <PortalLayout>
+      <div className="space-y-8 max-w-6xl">
+        
+        {/* Header */}
+        <section className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/5 pb-4">
+          <div className="space-y-1">
+            <h2 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2">
+              <Cpu className="h-6 w-6 text-brand-purple" />
+              Future AI Command Center
+            </h2>
+            <p className="text-xs font-semibold text-slate-400 tracking-wide">
+              The ultimate central control panel. Predictive models, synergy forecasts, and autonomous growth recommendation engines.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1.5 text-[9px] font-bold text-brand-purple bg-brand-purple/10 border border-brand-purple/20 px-2.5 py-1.5 rounded-full uppercase tracking-wider animate-pulse-slow">
+            <Brain className="h-4 w-4" /> CommandCenter Active
+          </div>
+        </section>
+
+        {/* Command Center layout splits */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          
+          {/* LEFT: central command console widgets */}
+          <div className="lg:col-span-6 space-y-6">
+            <AICommandWidget />
+          </div>
+
+          {/* RIGHT: Predictive modeling forecasts */}
+          <div className="lg:col-span-6 space-y-6">
+            <ForecastAnalyticsCard />
+          </div>
+
+        </div>
+
+      </div>
+    </PortalLayout>
+  );
+}

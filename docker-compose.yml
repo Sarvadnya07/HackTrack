@@ -1,0 +1,131 @@
+version: "3.9"
+
+# ─────────────────────────────────────────────────────────────
+# HackTrack — Full Stack Docker Compose
+# Services: frontend (Next.js) | backend (FastAPI) | db (PostgreSQL) | redis | worker (Celery)
+# Usage:
+#   Development:  docker compose up
+#   Production:   docker compose -f docker-compose.yml -f docker-compose.prod.yml up
+# ─────────────────────────────────────────────────────────────
+
+name: hacktrack
+
+services:
+
+  # ── PostgreSQL Database ──────────────────────────────────────
+  db:
+    image: postgres:16-alpine
+    container_name: hacktrack-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: hacktrack
+      POSTGRES_USER: hacktrack
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-hacktrack_dev_password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hacktrack -d hacktrack"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Redis (Cache + Message Broker) ───────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: hacktrack-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── FastAPI Backend ───────────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: hacktrack-backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+asyncpg://hacktrack:${DB_PASSWORD:-hacktrack_dev_password}@db:5432/hacktrack
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/1
+      CELERY_RESULT_BACKEND: redis://redis:6379/2
+      SECRET_KEY: ${SECRET_KEY:-CHANGE_ME_IN_PRODUCTION}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      DEBUG: ${DEBUG:-true}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    volumes:
+      - ./backend:/app
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+  # ── Celery Worker (Background Tasks) ─────────────────────────
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: hacktrack-worker
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+asyncpg://hacktrack:${DB_PASSWORD:-hacktrack_dev_password}@db:5432/hacktrack
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/1
+      CELERY_RESULT_BACKEND: redis://redis:6379/2
+    volumes:
+      - ./backend:/app
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: celery -A app.workers.celery_app worker --loglevel=info --concurrency=4
+
+  # ── Next.js Frontend ──────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: hacktrack-frontend
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+      NEXT_PUBLIC_WS_URL: ws://localhost:8000
+      NEXT_PUBLIC_USE_REAL_WS: ${USE_REAL_WS:-false}
+      NEXT_PUBLIC_USE_REAL_AI: ${USE_REAL_AI:-false}
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    command: npm run dev
+
+
+# ─── Volumes ──────────────────────────────────────────────────
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+
+
+# ─── Networks ─────────────────────────────────────────────────
+
+networks:
+  default:
+    name: hacktrack-network
