@@ -1,7 +1,8 @@
 "use client";
 
+import PortalLayout from "@/components/PortalLayout";
 import Link from "next/link";
-import { Mail, Link2, Code2, MapPin, Navigation, ArrowRight, CheckCircle2, Circle, Sparkles, Bot, Brain, Cpu, Briefcase, Target, Bookmark, ArrowUpRight } from "lucide-react";
+import { Mail, Link2, Code2, MapPin, Navigation, ArrowRight, CheckCircle2, Circle, Sparkles, Bot, Brain, Cpu, Briefcase, Target, Bookmark, ArrowUpRight, LayoutGrid, Crosshair, FolderHeart } from "lucide-react";
 import { useState, useMemo } from "react";
 
 export default function Profile() {
@@ -51,7 +52,8 @@ export default function Profile() {
   }, [githubConnected, commuteVerified]);
 
   return (
-    <div className="bg-[#070a13] min-h-screen text-slate-300 py-10 font-sans select-none relative">
+    <PortalLayout>
+      <div className="text-slate-300 py-10 font-sans select-none relative">
       
       {/* Background glow elements */}
       <div className="absolute top-1/4 left-1/4 -translate-x-1/2 -translate-y-1/2 w-96 h-96 rounded-full bg-brand-blue/5 blur-[120px] pointer-events-none" />
@@ -91,21 +93,21 @@ export default function Profile() {
               <div className="flex justify-center gap-3.5">
                 <a
                   href="mailto:alex@node.local"
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-[#090e19] border border-white/10 text-slate-400 hover:text-white hover:border-brand-blue/30 hover:scale-105 transition-all shadow"
+                  className="flex h-10 w-10 items-center justify-center rounded-full bg-[#0a101f] border border-white/20 text-slate-400 hover:text-white hover:border-brand-blue/50 hover:scale-105 transition-all shadow-[0_0_15px_rgba(0,0,0,0.5)]"
                 >
                   <Mail className="h-4.5 w-4.5" />
                 </a>
                 <a
                   href="https://linkedin.com"
                   target="_blank"
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-[#090e19] border border-white/10 text-slate-400 hover:text-white hover:border-brand-blue/30 hover:scale-105 transition-all shadow"
+                  className="flex h-10 w-10 items-center justify-center rounded-full bg-[#0a101f] border border-white/20 text-slate-400 hover:text-white hover:border-brand-blue/50 hover:scale-105 transition-all shadow-[0_0_15px_rgba(0,0,0,0.5)]"
                 >
                   <Link2 className="h-4.5 w-4.5" />
                 </a>
                 <a
                   href="https://github.com"
                   target="_blank"
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-[#090e19] border border-white/10 text-slate-400 hover:text-white hover:border-brand-blue/30 hover:scale-105 transition-all shadow"
+                  className="flex h-10 w-10 items-center justify-center rounded-full bg-[#0a101f] border border-white/20 text-slate-400 hover:text-white hover:border-brand-blue/50 hover:scale-105 transition-all shadow-[0_0_15px_rgba(0,0,0,0.5)]"
                 >
                   <Code2 className="h-4.5 w-4.5" />
                 </a>
@@ -233,7 +235,7 @@ export default function Profile() {
             <div className="glass-panel rounded-2xl p-6 border border-white/5 space-y-4 bg-[#090f1d]/50 shadow-xl">
               
               <span className="text-xs font-bold uppercase tracking-wider text-slate-400 border-b border-white/5 pb-2.5 flex items-center gap-2">
-                <Cpu className="h-4 w-4 text-brand-blue" />
+                <LayoutGrid className="h-4 w-4 text-brand-blue" />
                 Technical Stack
               </span>
 
@@ -246,8 +248,8 @@ export default function Profile() {
                       onClick={() => toggleSkill(tech)}
                       className={`text-xs font-mono px-3.5 py-1.5 rounded-lg border transition-all duration-300 ${
                         isActive
-                          ? "bg-[#0c142c] border-brand-indigo/60 text-brand-blue font-bold shadow-md shadow-brand-indigo/10 scale-105"
-                          : "bg-slate-900/60 border-white/5 text-slate-500 hover:border-slate-800 hover:text-slate-300"
+                          ? "bg-[#0f172a] border-[#334155] text-white font-bold shadow-md scale-105"
+                          : "bg-[#e2e8f0] border-transparent text-[#64748b] hover:bg-[#cbd5e1] hover:text-[#334155]"
                       }`}
                     >
                       {tech}
@@ -265,7 +267,7 @@ export default function Profile() {
             <div className="glass-panel rounded-2xl p-6 border border-white/5 space-y-6 bg-[#090f1d]/50 shadow-xl">
               
               <span className="text-xs font-bold uppercase tracking-wider text-slate-400 border-b border-white/5 pb-2.5 flex items-center gap-2">
-                <Target className="h-4 w-4 text-brand-purple" />
+                <Crosshair className="h-4 w-4 text-brand-purple" />
                 Focus Areas
               </span>
 
@@ -327,7 +329,7 @@ export default function Profile() {
             <div className="glass-panel rounded-2xl p-6 border border-white/5 space-y-4 bg-[#090f1d]/50 shadow-xl">
               
               <span className="text-xs font-bold uppercase tracking-wider text-slate-400 border-b border-white/5 pb-2.5 flex items-center gap-2">
-                <MapPin className="h-4 w-4 text-slate-500" />
+                <Navigation className="h-4 w-4 text-slate-500" />
                 Logistics
               </span>
 
@@ -366,7 +368,7 @@ export default function Profile() {
               
               <div className="flex items-center justify-between pb-2 border-b border-white/5">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
-                  <Bookmark className="h-4 w-4 text-slate-400" />
+                  <FolderHeart className="h-4 w-4 text-slate-400" />
                   Tracked Opportunities
                 </span>
                 <Link
@@ -433,5 +435,6 @@ export default function Profile() {
       </div>
 
     </div>
+    </PortalLayout>
   );
 }

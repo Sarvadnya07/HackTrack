@@ -84,7 +84,7 @@ export default function PortalLayout({ children }: PortalLayoutProps) {
   };
 
   return (
-    <div className="min-h-screen bg-[#070a13] flex flex-col font-sans">
+    <div className="absolute inset-0 overflow-hidden bg-[#070a13] flex flex-col font-sans">
       
       {/* 1. TOP PORTAL HEADER */}
       <header className="h-16 w-full border-b border-white/5 bg-[#090f1d] flex items-center justify-between px-6 sticky top-0 z-40">

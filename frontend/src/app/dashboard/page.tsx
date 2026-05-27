@@ -45,6 +45,65 @@ export default function Dashboard() {
     }
   }, []);
 
+  const tabData = {
+    saved: {
+      title: "Solana Hyperdrive Hackathon",
+      category: "Web3 Protocol",
+      description: "Build the next generation of decentralized networks. This is your primary portfolio milestone target for the third quarter.",
+      dates: "Oct 15 - Nov 20",
+      prize: "$1,000,000 USD Pool",
+      badge: "Deadline Approaching",
+      badgeStyle: "bg-red-950/40 border border-red-500/20 text-red-400 animate-pulse",
+      hours: timeLeft.hours,
+      minutes: timeLeft.minutes,
+      seconds: timeLeft.seconds,
+      isClose: true,
+      workspaceAvailable: true
+    },
+    interested: {
+      title: "PICT Tech Nexus 2026",
+      category: "Ecosystem Sprint",
+      description: "Pune's biggest inter-collegiate hackathon focus area for open-source and Web3 tooling.",
+      dates: "Nov 18 - Nov 20",
+      prize: "₹5,00,000 INR Pool",
+      badge: "Highly Ranked",
+      badgeStyle: "bg-brand-blue/10 border border-brand-blue/20 text-brand-blue",
+      hours: 72,
+      minutes: 0,
+      seconds: 0,
+      isClose: false,
+      workspaceAvailable: false
+    },
+    registered: {
+      title: "Pune AI Buildathon 2026",
+      category: "Artificial Intelligence",
+      description: "Build agents, tools, and multi-modal assistants utilizing state-of-the-art open models.",
+      dates: "Dec 05 - Dec 08",
+      prize: "$50,000 USD Pool",
+      badge: "Confirmed",
+      badgeStyle: "bg-brand-emerald/10 border border-brand-emerald/20 text-brand-emerald",
+      hours: 120,
+      minutes: 30,
+      seconds: 0,
+      isClose: false,
+      workspaceAvailable: true
+    },
+    attended: {
+      title: "Pune Web3 Buildathon 2024",
+      category: "Decentralized Finance",
+      description: "Hinjewadi Phase 1 regional showcase event for smart contracts escrows and DeFi yield aggregation.",
+      dates: "Completed Oct 10",
+      prize: "₹2,50,000 INR Pool",
+      badge: "Completed",
+      badgeStyle: "bg-slate-800 border border-slate-700 text-slate-400",
+      hours: 0,
+      minutes: 0,
+      seconds: 0,
+      isClose: false,
+      workspaceAvailable: false
+    }
+  };
+
   useEffect(() => {
     const timer = setInterval(() => {
       setTimeLeft((prev) => {
@@ -130,27 +189,27 @@ export default function Dashboard() {
           {/* LEFT COLUMN: MAIN WORKFLOW STAGE (Priority 1 Core Content) */}
           <div className="lg:col-span-8 space-y-8">
             
-            {/* PRIORITY 1: Dominant Saved Opportunity Panel (Solana Hyperdrive) */}
+            {/* PRIORITY 1: Dominant Saved Opportunity Panel (Dynamic activeTab content) */}
             <div className="rounded-2xl border border-brand-blue/10 bg-gradient-to-br from-[#0c1328] via-[#0d1324] to-[#070a13] p-8 relative overflow-hidden group shadow-xl">
               <div className="absolute top-0 right-0 w-48 h-48 bg-brand-blue/5 blur-3xl pointer-events-none rounded-full" />
               
               <div className="space-y-6">
                 
                 <div className="flex items-center gap-2.5">
-                  <span className="text-[8px] font-extrabold uppercase tracking-widest px-2.5 py-1 bg-red-950/40 border border-red-500/20 text-red-400 animate-pulse rounded">
-                    Deadline Approaching
+                  <span className={`text-[8px] font-extrabold uppercase tracking-widest px-2.5 py-1 rounded ${tabData[activeTab].badgeStyle}`}>
+                    {tabData[activeTab].badge}
                   </span>
                   <span className="text-[8px] font-extrabold uppercase tracking-widest px-2.5 py-1 rounded bg-brand-blue/10 border border-brand-blue/20 text-brand-blue">
-                    Web3 Protocol
+                    {tabData[activeTab].category}
                   </span>
                 </div>
 
                 <div className="space-y-2">
                   <h3 className="text-2xl font-extrabold tracking-tight text-white leading-tight">
-                    Solana Hyperdrive Hackathon
+                    {tabData[activeTab].title}
                   </h3>
                   <p className="text-sm text-slate-400 font-normal leading-relaxed max-w-lg">
-                    Build the next generation of decentralized networks. This is your primary portfolio milestone target for the third quarter.
+                    {tabData[activeTab].description}
                   </p>
                 </div>
 
@@ -158,11 +217,11 @@ export default function Dashboard() {
                 <div className="grid grid-cols-2 gap-4 text-xs font-semibold text-slate-400 pt-2 max-w-sm">
                   <div className="flex items-center gap-2">
                     <Calendar className="h-4 w-4 text-slate-500" />
-                    <span>Oct 15 - Nov 20</span>
+                    <span>{tabData[activeTab].dates}</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <Award className="h-4 w-4 text-slate-500" />
-                    <span className="text-brand-emerald font-bold">$1,000,000 USD Pool</span>
+                    <span className="text-brand-emerald font-bold">{tabData[activeTab].prize}</span>
                   </div>
                 </div>
 
@@ -171,14 +230,14 @@ export default function Dashboard() {
                   
                   <div className="space-y-1">
                     <span className="text-[9px] font-extrabold uppercase tracking-widest text-slate-500 block">
-                      Registration closes in
+                      {activeTab === "attended" ? "Event Completed" : "Time remaining"}
                     </span>
                     <div className="flex items-center gap-1.5 font-mono text-2xl font-extrabold text-white text-neon-blue">
-                      <span>{formatNum(timeLeft.hours)}</span>
+                      <span>{formatNum(tabData[activeTab].hours)}</span>
                       <span className="animate-pulse text-brand-blue">:</span>
-                      <span>{formatNum(timeLeft.minutes)}</span>
+                      <span>{formatNum(tabData[activeTab].minutes)}</span>
                       <span className="animate-pulse text-brand-blue">:</span>
-                      <span>{formatNum(timeLeft.seconds)}</span>
+                      <span>{formatNum(tabData[activeTab].seconds)}</span>
                     </div>
                   </div>
 
@@ -189,9 +248,9 @@ export default function Dashboard() {
                     
                     <button
                       onClick={handleRegister}
-                      disabled={isRegistering || isRegistered}
+                      disabled={isRegistering || isRegistered || activeTab === "attended" || activeTab === "registered"}
                       className={`px-6 py-3 text-xs font-bold uppercase tracking-wider transition-all rounded-xl flex items-center gap-2 ${
-                        isRegistered
+                        isRegistered || activeTab === "registered" || activeTab === "attended"
                           ? "bg-brand-emerald/10 border border-brand-emerald/30 text-brand-emerald font-extrabold"
                           : "bg-gradient-to-r from-brand-indigo to-brand-blue text-white shadow-lg shadow-brand-indigo/15 hover:shadow-brand-indigo/25 hover:translate-y-[-1px]"
                       }`}
@@ -201,17 +260,17 @@ export default function Dashboard() {
                           <RefreshCw className="h-3.5 w-3.5 animate-spin" />
                           Processing...
                         </>
-                      ) : isRegistered ? (
+                      ) : (isRegistered || activeTab === "registered" || activeTab === "attended") ? (
                         <>
                           <Check className="h-3.5 w-3.5" />
-                          Registered!
+                          {activeTab === "attended" ? "Attended" : "Registered!"}
                         </>
                       ) : (
                         "Register Now"
                       )}
                     </button>
 
-                    {isRegistered && (
+                    {(isRegistered || tabData[activeTab].workspaceAvailable) && (
                       <Link
                         href="/workspace"
                         className="px-5 py-3 bg-brand-purple/15 hover:bg-brand-purple/25 border border-brand-purple/20 text-brand-purple text-xs font-bold uppercase tracking-wider rounded-xl transition-all flex items-center gap-1.5 shadow-lg shadow-brand-purple/5 hover:translate-y-[-1px]"

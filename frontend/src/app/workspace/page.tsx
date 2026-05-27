@@ -23,6 +23,7 @@ import {
   FileCode,
   ArrowLeft,
   ChevronRight,
+  RotateCw,
   TrendingUp,
   Cpu
 } from "lucide-react";
@@ -233,7 +234,7 @@ export default function Workspace() {
                     onClick={() => setActiveSidebarItem(item.name)}
                     className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold tracking-wide transition-all ${
                       isActive 
-                        ? "bg-brand-indigo/15 text-brand-blue border-l-2 border-l-brand-purple border-y border-r border-brand-indigo/10 font-bold" 
+                        ? "bg-brand-indigo/15 text-brand-blue border-l-2 border-l-brand-purple border-y border-r border-brand-indigo/10 font-bold shadow-[0_0_12px_rgba(139,92,246,0.15)]" 
                         : "text-slate-400 hover:text-slate-200 hover:bg-white/5 border-l-2 border-l-transparent"
                     }`}
                   >
@@ -277,10 +278,10 @@ export default function Workspace() {
                   disabled={isGenerating}
                   className={`w-full text-left rounded-xl p-3 border transition-all flex flex-col justify-between ${
                     isActive 
-                      ? "border-brand-purple bg-brand-purple/5 shadow-md shadow-brand-purple/5" 
+                      ? "border-brand-purple border-2 bg-brand-purple/5 shadow-[0_0_12px_rgba(139,92,246,0.15)] scale-[1.01]" 
                       : isGenerating 
-                        ? "border-dashed border-white/5 bg-[#090f1d]/30 cursor-not-allowed opacity-75"
-                        : "border-white/5 bg-[#090f1d]/50 hover:border-slate-800 hover:bg-white/5"
+                        ? "border-dashed border-slate-700/50 bg-[#090f1d]/30 cursor-not-allowed opacity-75"
+                        : "border-slate-800 bg-[#090f1d]/50 hover:border-slate-700 hover:bg-white/5"
                   }`}
                 >
                   <div className="flex items-center justify-between w-full">
@@ -297,14 +298,17 @@ export default function Workspace() {
                   </p>
 
                   {/* Thumbnail visualization shape */}
-                  <div className="mt-3 h-10 w-full bg-slate-950/60 rounded-md border border-white/5 p-1 flex flex-col justify-between">
-                    <div className="h-1.5 w-8 bg-slate-800 rounded" />
+                  <div className="mt-3 h-10 w-full bg-[#090f1d] rounded-md border border-slate-700 p-1 flex flex-col justify-between shadow-sm">
+                    <div className="h-1.5 w-1/2 bg-slate-600 rounded" />
                     {isGenerating ? (
                       <div className="flex items-center gap-1 text-[7px] font-bold text-brand-purple uppercase tracking-wider animate-pulse mt-1">
                         <Sparkles className="h-2 w-2" /> Generating...
                       </div>
                     ) : (
-                      <div className="h-1 w-full bg-slate-900 rounded" />
+                      <div className="space-y-0.5">
+                        <div className="h-1 w-full bg-slate-700 rounded" />
+                        <div className="h-1 w-3/4 bg-slate-700 rounded" />
+                      </div>
                     )}
                   </div>
 
@@ -504,9 +508,12 @@ export default function Workspace() {
                       Competitor_Data.pdf
                     </span>
                   </div>
-                  <span className="text-[8px] font-bold text-slate-600 uppercase tracking-widest animate-pulse shrink-0 select-none">
-                    Syncing
-                  </span>
+                  <div className="flex items-center gap-1.5 text-slate-500">
+                    <RotateCw className="h-3 w-3 animate-spin" />
+                    <span className="text-[8px] font-bold uppercase tracking-widest animate-pulse shrink-0 select-none">
+                      Syncing
+                    </span>
+                  </div>
                 </div>
 
               </div>

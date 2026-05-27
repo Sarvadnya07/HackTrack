@@ -10,8 +10,8 @@ export default function Navbar() {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Show navbar ONLY on home, join, discover, and profile pages
-  const showNavbar = pathname === "/" || pathname === "/discover" || pathname === "/profile";
+  // Show navbar ONLY on home and join pages
+  const showNavbar = pathname === "/" || pathname === "/join";
   if (!showNavbar) return null;
 
   const navLinks = [

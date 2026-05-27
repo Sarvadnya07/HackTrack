@@ -1,5 +1,6 @@
 "use client";
 
+import PortalLayout from "@/components/PortalLayout";
 import Link from "next/link";
 import { Search, SlidersHorizontal, MapPin, Calendar, Award, BarChart, Bookmark, RotateCw, ChevronDown, Check, Radio } from "lucide-react";
 import { useState, useMemo, useEffect } from "react";
@@ -135,7 +136,8 @@ export default function Discover() {
   }, [searchQuery, selectedAreas]);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 min-h-screen">
+    <PortalLayout>
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
       
       {/* Layout Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
@@ -187,7 +189,7 @@ export default function Discover() {
                       <div className={`h-4.5 w-4.5 rounded border transition-all duration-200 flex items-center justify-center ${
                         isChecked 
                           ? "bg-brand-indigo/20 border-brand-indigo text-brand-blue" 
-                          : "border-slate-800 bg-slate-900 group-hover:border-slate-600"
+                          : "border-white/10 bg-transparent group-hover:border-white/20"
                       }`}>
                         {isChecked && <Check className="h-3 w-3 stroke-[3]" />}
                       </div>
@@ -359,7 +361,7 @@ export default function Discover() {
                       <div className="flex items-center gap-2 font-medium">
                         <BarChart className="h-4 w-4 text-slate-500 flex-shrink-0" />
                         <span className={`uppercase text-[10px] font-bold tracking-wider ${
-                          event.difficulty === "Advanced" ? "text-orange-500" : "text-slate-300"
+                          event.difficulty === "Advanced" ? "text-rose-500" : event.difficulty === "Intermediate" ? "text-emerald-400" : "text-slate-400"
                         }`}>{event.difficulty}</span>
                       </div>
                     </div>
@@ -396,5 +398,6 @@ export default function Discover() {
       </div>
 
     </div>
+    </PortalLayout>
   );
 }

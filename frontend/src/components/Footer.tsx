@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 
 export default function Footer() {
   const pathname = usePathname();
-  const showFooter = pathname === "/" || pathname === "/discover" || pathname === "/profile";
+  const showFooter = pathname === "/" || pathname === "/join";
   if (!showFooter) return null;
 
   const footerLinks = [

@@ -95,14 +95,41 @@ export default function Home() {
               {/* Radial gradient to mask edges of the grid map */}
               <div className="absolute inset-0 bg-radial-gradient from-transparent via-[#090f1d]/50 to-[#090f1d] pointer-events-none" />
 
-              {/* Pulsing local map pin indicators representing Pune hotspots */}
-              <div className="absolute top-[40%] left-[30%] animate-pulse">
-                <span className="absolute inline-flex h-4 w-4 rounded-full bg-brand-blue/30 animate-ping" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-brand-blue shadow-[0_0_10px_rgba(59,130,246,1)]" />
+              {/* Pulsing local map pin indicators representing Pune hotspots (Hinjewadi, Baner, Wakad) */}
+              {/* Hotspot 1: Hinjewadi */}
+              <div className="absolute top-[35%] left-[25%] flex items-center gap-2 group">
+                <span className="relative flex h-3.5 w-3.5 items-center justify-center">
+                  <span className="animate-ping absolute inline-flex h-6 w-6 rounded-full bg-brand-blue/30 opacity-75"></span>
+                  <span className="animate-ping absolute inline-flex h-4 w-4 rounded-full bg-brand-blue/50 opacity-75" style={{ animationDelay: "500ms" }}></span>
+                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-brand-blue shadow-[0_0_12px_rgba(79,140,255,1)]"></span>
+                </span>
+                <span className="text-[9px] font-extrabold font-mono text-slate-400 bg-slate-950/80 px-2 py-0.5 border border-white/5 rounded backdrop-blur-sm select-none tracking-widest uppercase">
+                  Hinjewadi
+                </span>
               </div>
-              <div className="absolute bottom-[35%] right-[25%] animate-pulse" style={{ animationDelay: "1s" }}>
-                <span className="absolute inline-flex h-4 w-4 rounded-full bg-brand-purple/30 animate-ping" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-brand-purple shadow-[0_0_10px_rgba(168,85,247,1)]" />
+
+              {/* Hotspot 2: Baner */}
+              <div className="absolute bottom-[35%] right-[25%] flex items-center gap-2 group" style={{ animationDelay: "1s" }}>
+                <span className="relative flex h-3.5 w-3.5 items-center justify-center">
+                  <span className="animate-ping absolute inline-flex h-6 w-6 rounded-full bg-brand-purple/30 opacity-75"></span>
+                  <span className="animate-ping absolute inline-flex h-4 w-4 rounded-full bg-brand-purple/50 opacity-75" style={{ animationDelay: "500ms" }}></span>
+                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-brand-purple shadow-[0_0_12px_rgba(139,92,246,1)]"></span>
+                </span>
+                <span className="text-[9px] font-extrabold font-mono text-slate-400 bg-slate-950/80 px-2 py-0.5 border border-white/5 rounded backdrop-blur-sm select-none tracking-widest uppercase">
+                  Baner
+                </span>
+              </div>
+
+              {/* Hotspot 3: Wakad */}
+              <div className="absolute top-[60%] left-[45%] flex items-center gap-2 group" style={{ animationDelay: "0.5s" }}>
+                <span className="relative flex h-3.5 w-3.5 items-center justify-center">
+                  <span className="animate-ping absolute inline-flex h-6 w-6 rounded-full bg-brand-cyan/30 opacity-75"></span>
+                  <span className="animate-ping absolute inline-flex h-4 w-4 rounded-full bg-brand-cyan/50 opacity-75" style={{ animationDelay: "500ms" }}></span>
+                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-brand-cyan shadow-[0_0_12px_rgba(6,182,212,1)]"></span>
+                </span>
+                <span className="text-[9px] font-extrabold font-mono text-slate-400 bg-slate-950/80 px-2 py-0.5 border border-white/5 rounded backdrop-blur-sm select-none tracking-widest uppercase">
+                  Wakad
+                </span>
               </div>
 
               {/* FLOATING CARD 1: Pune Web3 Buildathon */}

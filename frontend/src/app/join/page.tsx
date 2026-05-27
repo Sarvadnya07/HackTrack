@@ -40,7 +40,7 @@ export default function Join() {
         <div className="hidden lg:flex lg:col-span-6 bg-[#04060c] border-r border-white/5 relative flex-col justify-between p-12 cyber-grid-dots overflow-hidden">
           
           {/* Futuristic Microchip Silicon Watermark */}
-          <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-20 z-0">
+          <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-5 z-0">
             <svg width="400" height="400" viewBox="0 0 400 400" fill="none" className="w-full max-w-[340px] aspect-square text-brand-blue">
               {/* Circuit pathways */}
               <path d="M 50,200 L 150,200" stroke="currentColor" strokeWidth="1.5" strokeDasharray="4 4" />
@@ -184,10 +184,10 @@ export default function Join() {
               <button
                 type="submit"
                 disabled={isLoading || loginSuccess}
-                className={`w-full py-3 px-4 rounded-xl text-xs font-bold uppercase tracking-widest transition-all duration-300 flex items-center justify-center gap-2 ${
+                className={`w-full py-3 px-4 rounded-xl text-xs font-mono font-bold uppercase tracking-widest transition-all duration-300 flex items-center justify-center gap-2 ${
                   loginSuccess
                     ? "bg-brand-emerald/10 border border-brand-emerald/30 text-brand-emerald"
-                    : "bg-[#090f1d] border border-white/10 text-white hover:border-brand-blue/40 hover:bg-[#0c142c]"
+                    : "bg-transparent border-0 text-brand-blue hover:text-white hover:scale-[1.02] shadow-[0_0_20px_rgba(79,140,255,0.1)] drop-shadow-[0_0_8px_rgba(59,130,246,0.8)] font-extrabold"
                 }`}
               >
                 {isLoading ? (
