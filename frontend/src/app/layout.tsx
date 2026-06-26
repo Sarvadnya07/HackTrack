@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
-import Navbar from "@/components/Navbar";
-import Footer from "@/components/Footer";
 import PageTransition from "@/components/animations/PageTransition";
 
 const inter = Inter({
@@ -34,6 +32,8 @@ export const metadata: Metadata = {
   },
 };
 
+import Providers from "./providers";
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -44,11 +44,9 @@ export default function RootLayout({
       <body
         className={`${inter.variable} ${jetbrainsMono.variable} font-sans bg-background text-foreground antialiased min-h-screen flex flex-col`}
       >
-        <Navbar />
-        <main className="flex-1 w-full relative">
+        <Providers>
           <PageTransition>{children}</PageTransition>
-        </main>
-        <Footer />
+        </Providers>
         <script
           dangerouslySetInnerHTML={{
             __html: `

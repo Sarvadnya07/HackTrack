@@ -147,3 +147,36 @@ export interface ApiError {
 }
 
 export type LoadingState = "idle" | "loading" | "success" | "error";
+
+export interface ScraperJob {
+  id: string;
+  source: string;
+  status: "active" | "idle" | "failed";
+  collected: number;
+  latency: number;
+  reliability: number;
+  lastScraped: string;
+}
+
+export interface PendingEvent {
+  id: string;
+  title: string;
+  organizer: string;
+  source: string;
+  tags: string[];
+  qualityScore: number;
+  matchScore: number;
+  isDuplicate: boolean;
+  isSpam: boolean;
+  toxicityScore: number;
+}
+
+export interface PartnerOrganizer {
+  id: string;
+  name: string;
+}
+
+export interface SystemUser {
+  id: string;
+  name: string;
+}

@@ -24,7 +24,12 @@ import {
   Copy,
   ExternalLink,
   Lock,
-  RefreshCw
+  RefreshCw,
+  ChevronRight,
+  Zap,
+  Briefcase,
+  Grid,
+  ShieldAlert
 } from "lucide-react";
 
 // ─── Framer Motion variants ────────────────────────────────────
@@ -67,14 +72,16 @@ export default function PortalLayout({ children }: PortalLayoutProps) {
 
   const syncToken = "ht_live_devintel_alex_88f921e0";
 
-  // Minimal primary navigation links (Workflow-first core interface)
-  const primaryLinks = [
-    { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-    { name: "Discover Opportunities", href: "/discover", icon: Compass },
-    { name: "Recommendations Radar", href: "/recommendations", icon: Sparkles },
-    { name: "Saved Events", href: "/dashboard?tab=saved", icon: Bookmark },
-    { name: "Community Feed", href: "/community", icon: MessageSquare },
-    { name: "Developer Profile", href: "/profile", icon: User },
+  const topLinks = [
+    { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+    { href: "/discover", label: "Discover", icon: Compass },
+    { href: "/career", label: "Career Path", icon: Briefcase },
+    { href: "/workspace", label: "Workspace", icon: Grid },
+  ];
+
+  const bottomLinks = [
+    { href: "/admin", label: "Admin Console", icon: ShieldAlert },
+    { href: "/settings", label: "Settings", icon: Settings },
   ];
 
   const handleCopyToken = () => {
@@ -189,11 +196,11 @@ export default function PortalLayout({ children }: PortalLayoutProps) {
               initial="hidden"
               animate="visible"
             >
-              {primaryLinks.map((link) => {
+              {topLinks.map((link) => {
                 const Icon = link.icon;
-                const isActive = pathname === link.href || (link.name === "Saved Events" && pathname === "/dashboard" && pathname.includes("tab=saved"));
+                const isActive = pathname === link.href;
                 return (
-                  <motion.div key={link.name} variants={sidebarItemVariants}>
+                  <motion.div key={link.label} variants={sidebarItemVariants}>
                     <Link
                       href={link.href}
                       className={`flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold tracking-wide transition-all ${
@@ -203,7 +210,7 @@ export default function PortalLayout({ children }: PortalLayoutProps) {
                       }`}
                     >
                       <Icon className={`h-4 w-4 ${isActive ? "text-brand-blue" : "text-slate-500"}`} />
-                      {link.name}
+                      {link.label}
                     </Link>
                   </motion.div>
                 );
