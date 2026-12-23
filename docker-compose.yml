@@ -1,11 +1,11 @@
 version: "3.9"
 
 # ─────────────────────────────────────────────────────────────
-# HackTrack — Full Stack Docker Compose
+# HackTrack — Full Stack Docker Compose (Development)
 # Services: frontend (Next.js) | backend (FastAPI) | db (PostgreSQL) | redis | worker (Celery)
 # Usage:
-#   Development:  docker compose up
-#   Production:   docker compose -f docker-compose.yml -f docker-compose.prod.yml up
+#   Development:  docker compose up --build
+#   Note: Production container deployment is maintained separately; no docker-compose.prod.yml exists in this repository.
 # ─────────────────────────────────────────────────────────────
 
 name: hacktrack
@@ -50,8 +50,8 @@ services:
   # ── FastAPI Backend ───────────────────────────────────────────
   backend:
     build:
-      context: ./backend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: backend/Dockerfile
     container_name: hacktrack-backend
     restart: unless-stopped
     environment:
@@ -84,8 +84,8 @@ services:
   # ── Celery Worker (Background Tasks) ─────────────────────────
   worker:
     build:
-      context: ./backend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: backend/Dockerfile
     container_name: hacktrack-worker
     restart: unless-stopped
     environment:

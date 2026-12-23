@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:19-alpine
         env:
           POSTGRES_DB: hacktrack_security_test
           POSTGRES_USER: hacktrack_test
@@ -34,7 +34,7 @@ jobs:
           --health-timeout=5s
           --health-retries=10
       redis:
-        image: redis:7-alpine
+        image: redis:8-alpine
         ports:
           - 56379:6379
         options: >-
@@ -86,6 +86,14 @@ jobs:
       - name: Audit Python development dependencies
         run: pip-audit -r requirements/dev.txt
 
+      - name: Validate Compose configs and build backend image
+        env:
+          DB_PASSWORD: ci-compose-check-only
+        run: |
+          docker compose config -q
+          docker compose -f docker-compose.test.yml config -q
+          docker build -f backend/Dockerfile -t hacktrack-backend:ci .
+
   frontend:
     name: Frontend CI
     runs-on: ubuntu-latest
@@ -128,13 +136,17 @@ jobs:
           WORKOS_AUTH_ENABLED: "false"
         run: npm run build
 
+      - name: Build frontend Docker image
+        working-directory: .
+        run: docker build -f frontend/Dockerfile -t hacktrack-frontend:ci ./frontend
+
   e2e:
     name: Full-Stack E2E CI
     runs-on: ubuntu-latest
     timeout-minutes: 25
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:19-alpine
         env:
           POSTGRES_DB: hacktrack_security_test
           POSTGRES_USER: hacktrack_test
@@ -147,7 +159,7 @@ jobs:
           --health-timeout=5s
           --health-retries=10
       redis:
-        image: redis:7-alpine
+        image: redis:8-alpine
         ports:
           - 56379:6379
         options: >-

@@ -1,0 +1,17 @@
+.git
+.env
+.env.*
+!.env.example
+node_modules
+.next
+out
+dist
+coverage
+test-results
+playwright-report
+storybook-static
+tsconfig.tsbuildinfo
+output.txt
+*.log
+.DS_Store
+Thumbs.db
