@@ -11,7 +11,7 @@ from sqlalchemy import text
 from app.api.middleware.csrf import CSRFMiddleware
 from app.api.middleware.rate_limit import AuthRateLimitMiddleware
 from app.api.middleware.request_id import RequestIdMiddleware
-from app.api.routes import admin, auth, chat, events, recommendations, users
+from app.api.routes import admin, auth, chat, events, recommendations, users, workos_auth
 from app.api.websocket import stream
 from app.auth_state import create_auth_state
 from app.config import settings
@@ -107,6 +107,7 @@ def create_app() -> FastAPI:
         return JSONResponse({"detail": "Invalid request data", "errors": errors}, status_code=422)
 
     app.include_router(auth.router)
+    app.include_router(workos_auth.router)
     app.include_router(admin.router)
     app.include_router(users.router)
     app.include_router(events.router)

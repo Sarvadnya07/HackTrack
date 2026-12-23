@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getWorkosAuthConfiguration } from "@/lib/auth/workos-config";
 
 const handleWorkosCallback = handleAuth({
-  returnPathname: "/auth/workos/connected",
+  returnPathname: "/auth/workos/complete",
   onError: () => new Response("WorkOS callback could not be validated. Start sign-in again.", {
     status: 400,
     headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },

@@ -2,7 +2,7 @@
 
 import secrets
 from datetime import datetime, timedelta, timezone
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import bcrypt
 from fastapi import APIRouter, HTTPException, Request, Response, status
@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.api.middleware.csrf import new_csrf_token
 from app.config import settings
-from app.dependencies import DbDep, LegacySessionDep, UserIdDep
+from app.dependencies import AuthenticatedUserDep, DbDep, LegacySessionDep
 from app.logging_config import log_dependency_failure
 from app.models.user import User
 from app.schemas.user import AuthResponse, LoginRequest, RegisterRequest, UserRead
@@ -35,7 +35,9 @@ def hash_password(password: str) -> str:
     return bcrypt.hashpw(encoded, bcrypt.gensalt()).decode("ascii")
 
 
-def verify_password(plain: str, hashed: str) -> bool:
+def verify_password(plain: str, hashed: str | None) -> bool:
+    if not hashed or not isinstance(hashed, str):
+        return False
     try:
         encoded = plain.encode("utf-8")
         if len(encoded) > 72:
@@ -180,7 +182,7 @@ async def login(body: LoginRequest, response: Response, db: DbDep) -> AuthRespon
     except Exception as error:  # noqa: BLE001 - dependency boundary
         log_dependency_failure("auth.login.lookup", "postgresql", error, route="/auth/login", method="POST")
         raise _unavailable() from None
-    if not user or not verify_password(password, user.hashed_password):
+    if not user or not user.hashed_password or not verify_password(password, user.hashed_password):
         raise HTTPException(status_code=401, detail="Invalid email or password.")
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Account is deactivated.")
@@ -188,19 +190,7 @@ async def login(body: LoginRequest, response: Response, db: DbDep) -> AuthRespon
 
 
 @router.get("/session", response_model=AuthResponse)
-async def session(user_id: UserIdDep, request: Request, response: Response, db: DbDep) -> AuthResponse:
-    try:
-        user_uuid = UUID(user_id)
-    except ValueError:
-        raise HTTPException(status_code=401, detail="Authentication required") from None
-    try:
-        result = await db.execute(select(User).where(User.id == user_uuid))
-        user = result.scalar_one_or_none()
-    except Exception as error:  # noqa: BLE001 - dependency boundary
-        log_dependency_failure("auth.session.lookup", "postgresql", error, route="/auth/session", method="GET")
-        raise _unavailable() from None
-    if not user or not user.is_active:
-        raise HTTPException(status_code=401, detail="Authentication required")
+async def session(request: Request, response: Response, user: AuthenticatedUserDep) -> AuthResponse:
     csrf_token = request.cookies.get(settings.CSRF_COOKIE_NAME) or new_csrf_token()
     response.headers["Cache-Control"] = "no-store"
     if not request.cookies.get(settings.CSRF_COOKIE_NAME):

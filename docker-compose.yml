@@ -71,6 +71,11 @@ services:
       TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      WORKOS_AUTH_MODE: ${WORKOS_AUTH_MODE:-legacy}
+      WORKOS_CLIENT_ID: ${WORKOS_CLIENT_ID:-}
+      WORKOS_ISSUER: ${WORKOS_ISSUER:-}
+      WORKOS_JWKS_URL: ${WORKOS_JWKS_URL:-}
+      WORKOS_MANAGEMENT_API_KEY: ${WORKOS_MANAGEMENT_API_KEY:-}
     volumes:
       - ./backend:/app
     ports:
@@ -122,6 +127,12 @@ services:
       NEXT_PUBLIC_WS_URL: ws://localhost:8000
       NEXT_PUBLIC_USE_REAL_WS: ${USE_REAL_WS:-false}
       NEXT_PUBLIC_USE_REAL_AI: ${USE_REAL_AI:-false}
+      BACKEND_API_URL: ${BACKEND_API_URL:-http://backend:8000}
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      WORKOS_AUTH_ENABLED: ${WORKOS_AUTH_ENABLED:-false}
+      WORKOS_CLIENT_ID: ${WORKOS_CLIENT_ID:-}
+      WORKOS_COOKIE_PASSWORD: ${WORKOS_COOKIE_PASSWORD:-}
+      NEXT_PUBLIC_WORKOS_REDIRECT_URI: ${NEXT_PUBLIC_WORKOS_REDIRECT_URI:-http://localhost:3000/callback}
     ports:
       - "3000:3000"
     depends_on:

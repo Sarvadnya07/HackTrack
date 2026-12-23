@@ -43,6 +43,13 @@ class VerifiedWorkOSIdentity:
     expires_at: int
     authenticated_at: Optional[int]
     scopes: frozenset
+    # Optional profile claims when present in the signed access token. These
+    # are only trusted because the token signature and claims were verified.
+    email: Optional[str] = None
+    email_verified: bool = False
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    name: Optional[str] = None
 
 
 class WorkOSVerificationError(Exception):
@@ -224,20 +231,22 @@ class WorkOSTokenService:
         public_key = self._jwk_to_public_key(signing_key)
 
         try:
+            # WorkOS AuthKit access tokens bind to the application through the
+            # ``client_id`` claim and do not include ``aud`` by default. Signature,
+            # issuer, expiry and client-binding checks are still enforced below.
             payload = jwt.decode(
                 token,
                 public_key,
                 algorithms=[alg],
                 issuer=self._issuer,
-                audience=self._client_id,
                 options={
                     "verify_signature": True,
                     "verify_exp": True,
                     "verify_nbf": True,
                     "verify_iat": True,
                     "verify_iss": True,
-                    "verify_aud": True,
-                    "require": ["exp", "iat", "iss", "sub"],
+                    "verify_aud": False,
+                    "require": ["exp", "iat", "iss", "sub", "client_id"],
                 },
                 leeway=self._tolerance,
             )
@@ -279,14 +288,26 @@ class WorkOSTokenService:
         raw_scopes = payload.get("scope", "")
         scopes = frozenset(str(raw_scopes).split()) if raw_scopes else frozenset()
 
-        token_client_id = payload.get("azp") or payload.get("aud")
-        if isinstance(token_client_id, list):
-            token_client_id = token_client_id[0] if token_client_id else None
-        if token_client_id != self._client_id:
+        token_client_id = payload.get("client_id")
+        if not isinstance(token_client_id, str) or token_client_id != self._client_id:
             raise WorkOSVerificationError(
                 "Token client ID does not match the configured application",
                 code="workos_wrong_client_id",
             )
+        audience = payload.get("aud")
+        if audience is not None:
+            audience_values = audience if isinstance(audience, list) else [audience]
+            if self._client_id not in audience_values:
+                raise WorkOSVerificationError(
+                    "Token audience does not match the configured application",
+                    code="workos_wrong_client_id",
+                )
+
+        email = payload.get("email")
+        email_verified = payload.get("email_verified") is True
+        first_name = payload.get("first_name")
+        last_name = payload.get("last_name")
+        full_name = payload.get("name")
 
         log_event(
             "WorkOS access token verified",
@@ -304,6 +325,11 @@ class WorkOSTokenService:
             expires_at=expires_at,
             authenticated_at=authenticated_at,
             scopes=scopes,
+            email=email.strip() if isinstance(email, str) and email.strip() else None,
+            email_verified=email_verified,
+            first_name=first_name if isinstance(first_name, str) else None,
+            last_name=last_name if isinstance(last_name, str) else None,
+            name=full_name if isinstance(full_name, str) else None,
         )
 
     @staticmethod

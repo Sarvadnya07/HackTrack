@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { useProfile, useProfileUpdate } from "@/hooks/useProfile";
+import { startWorkosLink } from "@/app/auth/workos/actions";
 import type { ProfileUpdatePayload } from "@/services/api";
 import type { User } from "@/types";
 
@@ -173,6 +174,29 @@ export default function Profile() {
   const [formError, setFormError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [skillDraft, setSkillDraft] = useState("");
+  const [workosStatus, setWorkosStatus] = useState<{ enabled: boolean; ready: boolean; error: string | null } | null>(null);
+  const [workosNotice, setWorkosNotice] = useState<{ kind: "info" | "error"; text: string } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth/workos/status", { cache: "no-store" })
+      .then((response) => response.json())
+      .then((status) => {
+        if (active) setWorkosStatus(status);
+      })
+      .catch(() => undefined);
+    const workosParam = new URLSearchParams(window.location.search).get("workos");
+    if (workosParam === "welcome") {
+      setWorkosNotice({ kind: "info", text: "Your HackTrack account was created with WorkOS. Complete your profile details if needed." });
+    } else if (workosParam === "linked") {
+      setWorkosNotice({ kind: "info", text: "Your WorkOS identity is linked to this HackTrack account." });
+    } else if (workosParam === "link-reauth") {
+      setWorkosNotice({ kind: "error", text: "Sign in with your HackTrack password again, then retry linking WorkOS." });
+    } else if (workosParam === "link-unavailable") {
+      setWorkosNotice({ kind: "error", text: "WorkOS linking is temporarily unavailable. Try again shortly." });
+    }
+    return () => { active = false; };
+  }, []);
 
   const savedProfile = profileQuery.data;
 
@@ -424,6 +448,51 @@ export default function Profile() {
                 </div>
               </dl>
             </section>
+
+            {workosStatus?.enabled && (
+              <section
+                aria-label="WorkOS account linking"
+                className="rounded-2xl border border-white/5 bg-[#090f1d] p-6 shadow-xl"
+              >
+                <h3 className="border-b border-white/5 pb-3 text-xs font-bold uppercase tracking-wider text-slate-400">
+                  WorkOS account
+                </h3>
+                {workosNotice && (
+                  <p
+                    role={workosNotice.kind === "error" ? "alert" : "status"}
+                    className={`mt-3 rounded-lg border px-3 py-2 text-xs ${
+                      workosNotice.kind === "error"
+                        ? "border-amber-400/20 bg-amber-950/20 text-amber-200"
+                        : "border-emerald-400/20 bg-emerald-950/20 text-emerald-200"
+                    }`}
+                  >
+                    {workosNotice.text}
+                  </p>
+                )}
+                {workosStatus.ready ? (
+                  <div className="mt-4 space-y-3">
+                    <p className="text-xs leading-relaxed text-slate-400">
+                      Link your WorkOS identity to this HackTrack account. Your profile, saved events and role stay unchanged.
+                    </p>
+                    <form action={startWorkosLink}>
+                      <button
+                        type="submit"
+                        className="w-full rounded-xl border border-brand-blue/40 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-brand-blue transition hover:bg-brand-blue/10"
+                      >
+                        Link WorkOS account
+                      </button>
+                    </form>
+                    <p className="text-[11px] leading-relaxed text-slate-500">
+                      You may need to sign in with your HackTrack password again before linking.
+                    </p>
+                  </div>
+                ) : (
+                  <p role="alert" className="mt-3 text-xs leading-relaxed text-amber-300">
+                    WorkOS authentication is enabled but not ready: {workosStatus.error ?? "check the configuration."}
+                  </p>
+                )}
+              </section>
+            )}
           </div>
 
           <div className="space-y-6 lg:col-span-8">

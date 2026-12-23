@@ -359,8 +359,8 @@ function normalizeAuthPayload(payload: AuthPayload): User {
   return normalizeUserRecord(payload.user);
 }
 
-async function authRequest(path: string, options?: RequestInit): Promise<AuthPayload> {
-  const response = await apiFetch<AuthPayload>(path, options, false);
+async function authRequest(path: string, options?: RequestInit, useBff: boolean = false): Promise<AuthPayload> {
+  const response = await apiFetch<AuthPayload>(path, options, useBff);
   return response as unknown as AuthPayload;
 }
 
@@ -376,8 +376,9 @@ export const authApi = {
   session: async () => {
     if (!sessionRequest) {
       sessionRequest = (async () => {
-        await ensureCsrfToken();
-        return normalizeAuthPayload(await authRequest("/auth/session"));
+        // Use the same-origin BFF so WorkOS sessions are forwarded server-side
+        // and legacy cookies continue through the same origin path.
+        return normalizeAuthPayload(await authRequest("/auth/session", undefined, true));
       })().finally(() => { sessionRequest = null; });
     }
     return sessionRequest;
