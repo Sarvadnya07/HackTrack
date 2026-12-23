@@ -17,7 +17,10 @@ Base commit: `eb272ec5d960c17ddd8373825d0345a6e6b24cc7`
   - **Full-Stack E2E CI** (Python `3.12` + Node `22` + Playwright Chromium, PostgreSQL `16`, Redis `7`, migrations + seed, FastAPI with 1-minute TTL, ephemeral masked synthetic admin bootstrap, all 33 Playwright tests incl. `map-webgl.spec.ts`).
 - `.github/workflows/codeql.yml`: CodeQL analysis for `javascript-typescript` and `python`.
 - `.github/workflows/dependency-review.yml`: PR Dependency Review (`fail-on-severity: high`).
-- `.github/dependabot.yml`: Weekly grouped updates for `npm` (`/frontend`), `pip` (`/requirements`), `github-actions`, and `docker`.
+- `.github/dependabot.yml`: Weekly grouped updates for `npm` (`/frontend`), `pip` (`/requirements`), `github-actions`, and `docker-compose` (`/`). *(Note: `backend/Dockerfile` and `frontend/Dockerfile` referenced by `docker-compose.yml` do not currently exist in the repo and are tracked as a separate container-build gap.)*
+- Merged action updates preserved: `actions/upload-artifact@v7` (PR #3) and `actions/dependency-review-action@v5` (PR #4).
+- Explicit Alembic single-head assertion: `ci.yml` uses `alembic.script.ScriptDirectory` to fail on `len(heads) != 1`.
+- Dependency triage matrix: [DEPENDENCY_UPDATE_TRIAGE.md](./DEPENDENCY_UPDATE_TRIAGE.md).
 - `SECURITY.md`: Vulnerability reporting policy directing researchers to GitHub Private Vulnerability Reporting.
 
 ## 3. GitHub Security Settings

@@ -69,7 +69,8 @@ jobs:
 
       - name: Verify single Alembic head
         working-directory: backend
-        run: alembic heads
+        run: |
+          python -c "from alembic.config import Config; from alembic.script import ScriptDirectory; heads = ScriptDirectory.from_config(Config('alembic.ini')).get_heads(); print('Alembic heads:', heads); assert len(heads) == 1, f'Expected exactly 1 Alembic head, found {len(heads)}: {heads}'"
 
       - name: Run full pytest suite (unit + PostgreSQL + Redis)
         working-directory: backend
