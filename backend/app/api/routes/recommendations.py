@@ -1,84 +1,91 @@
-"""
-HackTrack Backend — AI Recommendations Route
-GET /recommendations — Returns AI-ranked personalized opportunities.
-"""
+"""Authenticated rule-based event recommendations."""
 
-from fastapi import APIRouter, Depends, Query
-from typing import Optional
-import uuid
-from datetime import datetime, timedelta
+from typing import Literal
 
-from app.dependencies import OptionalUserIdDep, DbDep
-from app.schemas.event import EventRead
-# Using EventRead for simplicity as recommendations are basically ranked events for now.
-# In a real app, this could return a generic RecommendationRead schema.
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+
+from app.core.permissions import get_current_active_user
+from app.dependencies import DbDep
+from app.logging_config import log_dependency_failure
+from app.models.user import User
+from app.repositories.recommendation_repository import RecommendationRepository
+from app.schemas.event import EventPagination, EventRead
+from app.schemas.recommendation import (
+    RecommendationItem,
+    RecommendationList,
+    RecommendationReason,
+)
+from app.services.recommendations.recommendation_service import (
+    RecommendationService,
+    RecommendationStorageError,
+)
 
 router = APIRouter(prefix="/recommendations", tags=["recommendations"])
 
-@router.get("", response_model=list[EventRead])
+RECOMMENDATIONS_UNAVAILABLE = "Recommendations service temporarily unavailable"
+
+
+@router.get("", response_model=RecommendationList)
 async def get_recommendations(
-    user_id: OptionalUserIdDep,
+    response: Response,
     db: DbDep,
-    limit: int = Query(5, ge=1, le=20),
-) -> list[EventRead]:
-    """
-    Get AI-ranked event/opportunity recommendations for the current user.
-    If no user is authenticated, returns generalized trending events.
-    In production, this would hit the vector DB (pgvector) to match user skills to event embeddings.
-    """
-    
-    # MOCK implementation for immediate frontend integration
-    # Returns 3 highly relevant mock events mimicking AI matching
-    
-    mock_events = [
-        EventRead(
-            id=uuid.uuid4(),
-            title="MIT-WPU Hack Summit 2026",
-            description="Premium hackathon with focus on AI and Web3.",
-            category="AI / ML",
-            tags=["Python", "PyTorch", "LLMs"],
-            start_date=datetime.utcnow().date() + timedelta(days=14),
-            end_date=datetime.utcnow().date() + timedelta(days=16),
-            registration_deadline=datetime.utcnow() + timedelta(days=7),
-            location="MIT-WPU Campus, Pune",
-            is_virtual=False,
-            prize_pool="$5,000",
-            organizer="MIT-WPU",
-            participants_count=350,
-            status="open",
-            relevance_score=0.98,
-            created_at=datetime.utcnow()
-        ),
-        EventRead(
-            id=uuid.uuid4(),
-            title="Pune Rust/WASM Meetup",
-            description="Deep dive into systems programming and WebAssembly.",
-            category="Systems",
-            tags=["Rust", "WASM", "Performance"],
-            start_date=datetime.utcnow().date() + timedelta(days=5),
-            end_date=datetime.utcnow().date() + timedelta(days=5),
-            location="ThoughtWorks Pune",
-            is_virtual=False,
-            participants_count=120,
-            status="upcoming",
-            relevance_score=0.92,
-            created_at=datetime.utcnow()
-        ),
-        EventRead(
-            id=uuid.uuid4(),
-            title="Solana Hyperdrive Pune Edition",
-            description="Build the next generation of DeFi apps.",
-            category="Web3",
-            tags=["Solana", "Rust", "DeFi"],
-            start_date=datetime.utcnow().date() + timedelta(days=30),
-            end_date=datetime.utcnow().date() + timedelta(days=32),
-            is_virtual=True,
-            prize_pool="$50,000 Global",
-            participants_count=1200,
-            status="upcoming",
-            relevance_score=0.85,
-            created_at=datetime.utcnow()
+    user: User = Depends(get_current_active_user),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1, le=100),
+    category: str | None = Query(None, max_length=100),
+    event_type: str | None = Query(None, max_length=100),
+    city: str | None = Query(None, max_length=120),
+    difficulty: Literal["beginner", "intermediate", "advanced", "all_levels"] | None = None,
+) -> RecommendationList:
+    """Return eligible upcoming events ranked from the authenticated user's data."""
+    response.headers["Cache-Control"] = "no-store"
+    service = RecommendationService(RecommendationRepository(db))
+    try:
+        ranked, total, mode = await service.get_recommendations(
+            user,
+            page=page,
+            page_size=page_size,
+            category=category,
+            event_type=event_type,
+            city=city,
+            difficulty=difficulty,
         )
+    except RecommendationStorageError as error:
+        log_dependency_failure(
+            "recommendations.list",
+            "postgresql",
+            error.__cause__ or error,
+            route="/recommendations",
+            method="GET",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=RECOMMENDATIONS_UNAVAILABLE,
+            headers={"Retry-After": "5"},
+        ) from None
+
+    items = [
+        RecommendationItem(
+            event=EventRead.model_validate(item.event),
+            relevance_score=item.relevance_score,
+            reasons=[
+                RecommendationReason(
+                    code=reason.code,
+                    label=reason.label,
+                    matched_values=list(reason.matched_values),
+                )
+                for reason in item.reasons
+            ],
+        )
+        for item in ranked
     ]
-    
-    return mock_events[:limit]
+    return RecommendationList(
+        data=items,
+        pagination=EventPagination(
+            page=page,
+            page_size=page_size,
+            total=total,
+            has_next=page * page_size < total,
+        ),
+        recommendation_mode=mode,
+    )

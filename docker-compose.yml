@@ -20,11 +20,11 @@ services:
     environment:
       POSTGRES_DB: hacktrack
       POSTGRES_USER: hacktrack
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-hacktrack_dev_password}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD from your local development environment file}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U hacktrack -d hacktrack"]
       interval: 10s
@@ -40,7 +40,7 @@ services:
     volumes:
       - redis_data:/data
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -55,13 +55,19 @@ services:
     container_name: hacktrack-backend
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql+asyncpg://hacktrack:${DB_PASSWORD:-hacktrack_dev_password}@db:5432/hacktrack
-      REDIS_URL: redis://redis:6379/0
-      CELERY_BROKER_URL: redis://redis:6379/1
-      CELERY_RESULT_BACKEND: redis://redis:6379/2
-      SECRET_KEY: ${SECRET_KEY:-CHANGE_ME_IN_PRODUCTION}
+      DATABASE_URL: postgresql+asyncpg://hacktrack:${DB_PASSWORD:?Set DB_PASSWORD from your local development environment file}@db:5432/hacktrack
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      CELERY_BROKER_URL: ${CELERY_BROKER_URL:-redis://redis:6379/1}
+      CELERY_RESULT_BACKEND: ${CELERY_RESULT_BACKEND:-redis://redis:6379/2}
+      SECRET_KEY: ${SECRET_KEY:-}
       ENVIRONMENT: ${ENVIRONMENT:-development}
-      DEBUG: ${DEBUG:-true}
+      DEBUG: ${DEBUG:-false}
+      ALLOWED_ORIGINS: '${ALLOWED_ORIGINS:-["http://localhost:3000"]}'
+      AUTH_LOGIN_RATE_LIMIT: ${AUTH_LOGIN_RATE_LIMIT:-5}
+      AUTH_LOGIN_RATE_WINDOW_SECONDS: ${AUTH_LOGIN_RATE_WINDOW_SECONDS:-60}
+      AUTH_REGISTER_RATE_LIMIT: ${AUTH_REGISTER_RATE_LIMIT:-3}
+      AUTH_REGISTER_RATE_WINDOW_SECONDS: ${AUTH_REGISTER_RATE_WINDOW_SECONDS:-3600}
+      TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     volumes:
@@ -83,10 +89,12 @@ services:
     container_name: hacktrack-worker
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql+asyncpg://hacktrack:${DB_PASSWORD:-hacktrack_dev_password}@db:5432/hacktrack
-      REDIS_URL: redis://redis:6379/0
-      CELERY_BROKER_URL: redis://redis:6379/1
-      CELERY_RESULT_BACKEND: redis://redis:6379/2
+      DATABASE_URL: postgresql+asyncpg://hacktrack:${DB_PASSWORD:?Set DB_PASSWORD from your local development environment file}@db:5432/hacktrack
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      CELERY_BROKER_URL: ${CELERY_BROKER_URL:-redis://redis:6379/1}
+      CELERY_RESULT_BACKEND: ${CELERY_RESULT_BACKEND:-redis://redis:6379/2}
+      SECRET_KEY: ${SECRET_KEY:-}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
     volumes:
       - ./backend:/app
     depends_on:

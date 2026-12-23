@@ -1,0 +1,35 @@
+name: hacktrack-auth-test
+
+# Disposable security test services. Loopback ports only.
+# Start with: docker compose -f docker-compose.test.yml up -d
+# Remove with: docker compose -f docker-compose.test.yml down -v
+
+services:
+  postgres-test:
+    image: postgres:16-alpine
+    container_name: hacktrack-auth-test-postgres
+    environment:
+      POSTGRES_DB: hacktrack_security_test
+      POSTGRES_USER: hacktrack_test
+      POSTGRES_PASSWORD: test-only-password
+    ports:
+      - "127.0.0.1:55432:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hacktrack_test -d hacktrack_security_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  redis-test:
+    image: redis:7-alpine
+    container_name: hacktrack-auth-test-redis
+    command: redis-server --save "" --appendonly no
+    ports:
+      - "127.0.0.1:56379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 20

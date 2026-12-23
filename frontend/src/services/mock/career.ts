@@ -1,3 +1,8 @@
+export interface ResumeImpactData {
+  strengthScore: number;
+  credibility: Array<{ name: string; val: number }>;
+}
+
 export const mockCareerApi = {
   getDemandMatrix: async () => {
     return new Promise((resolve) => {
@@ -12,7 +17,7 @@ export const mockCareerApi = {
     });
   },
 
-  getResumeImpact: async () => {
+  getResumeImpact: async (): Promise<ResumeImpactData> => {
     return new Promise((resolve) => {
       setTimeout(() => {
         resolve({

@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { authApi } from "@/services/api";
+import { useAppStore } from "@/store/useAppStore";
 import { 
-  LayoutDashboard, 
   Map, 
   Bell, 
   Settings, 
@@ -20,9 +21,6 @@ import {
   X,
   Calendar,
   Chrome,
-  Check,
-  Copy,
-  ExternalLink,
   Lock,
   RefreshCw,
   ChevronRight,
@@ -64,31 +62,49 @@ interface PortalLayoutProps {
   children: React.ReactNode;
 }
 
+function safeAvatarUrl(value?: string): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function userInitials(name?: string): string {
+  const parts = (name ?? "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  return parts.slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("");
+}
+
 export default function PortalLayout({ children }: PortalLayoutProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<"calendar" | "extension">("calendar");
-  const [copiedToken, setCopiedToken] = useState(false);
+  const [signOutFailed, setSignOutFailed] = useState(false);
+  const currentUser = useAppStore((state) => state.user);
+  const isAdmin = currentUser?.role === "admin" || currentUser?.role === "super_admin";
+  const avatarUrl = safeAvatarUrl(currentUser?.avatar);
 
-  const syncToken = "ht_live_devintel_alex_88f921e0";
+  const handleSignOut = async () => {
+    setSignOutFailed(false);
+    try {
+      await authApi.logout();
+      useAppStore.getState().logout();
+      router.push("/join");
+    } catch {
+      setSignOutFailed(true);
+    }
+  };
 
   const topLinks = [
-    { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+    { href: "/dashboard", label: "Saved Events", icon: Bookmark },
     { href: "/discover", label: "Discover", icon: Compass },
     { href: "/career", label: "Career Path", icon: Briefcase },
     { href: "/workspace", label: "Workspace", icon: Grid },
   ];
-
-  const bottomLinks = [
-    { href: "/admin", label: "Admin Console", icon: ShieldAlert },
-    { href: "/settings", label: "Settings", icon: Settings },
-  ];
-
-  const handleCopyToken = () => {
-    navigator.clipboard.writeText(syncToken);
-    setCopiedToken(true);
-    setTimeout(() => setCopiedToken(false), 2000);
-  };
 
   return (
     <div className="absolute inset-0 overflow-hidden bg-[#070a13] flex flex-col font-sans">
@@ -114,8 +130,8 @@ export default function PortalLayout({ children }: PortalLayoutProps) {
         <nav className="hidden md:flex items-center gap-6">
           {[
             { name: "Discover Opportunities", href: "/discover" },
-            { name: "My Dashboard", href: "/dashboard" },
-            { name: "AI Recommendations", href: "/recommendations" }
+            { name: "Saved Events", href: "/dashboard" },
+            { name: "Recommendations", href: "/recommendations" }
           ].map((link) => {
             const isActive = pathname === link.href;
             return (
@@ -141,10 +157,10 @@ export default function PortalLayout({ children }: PortalLayoutProps) {
           {/* Notifications Trigger */}
           <Link
             href="/notifications"
+            aria-label="Notifications"
             className="relative p-2 rounded-lg bg-white/5 border border-white/5 text-slate-400 hover:text-white transition-all hover:bg-white/10"
           >
             <Bell className="h-4 w-4" />
-            <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-brand-pink shadow-[0_0_8px_rgba(236,72,153,0.8)] animate-pulse" />
           </Link>
 
           {/* Settings Trigger -> Opens Integrations settings cleanly */}
@@ -158,13 +174,18 @@ export default function PortalLayout({ children }: PortalLayoutProps) {
           {/* Profile Trigger */}
           <Link
             href="/profile"
-            className="h-8 w-8 rounded-full border border-brand-blue/30 overflow-hidden hover:border-brand-purple transition-all hover:scale-105"
+            aria-label="Open profile"
+            className="h-8 w-8 rounded-full border border-brand-blue/30 overflow-hidden hover:border-brand-purple transition-all hover:scale-105 flex items-center justify-center bg-[#0c1328] text-[10px] font-bold text-brand-blue"
           >
-            <img
-              src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=100&q=80"
-              alt="Alex Chen Profile"
-              className="h-full w-full object-cover"
-            />
+            {avatarUrl ? (
+              <img
+                src={avatarUrl}
+                alt={currentUser?.name ? `${currentUser.name} avatar` : "Profile avatar"}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <span aria-hidden="true">{userInitials(currentUser?.name)}</span>
+            )}
           </Link>
         </div>
 
@@ -221,37 +242,25 @@ export default function PortalLayout({ children }: PortalLayoutProps) {
 
           <div className="space-y-5 pt-4 border-t border-white/5">
             
-            {/* Pro Upgrade Advertisement banner */}
-            <div className="p-3.5 bg-gradient-to-br from-[#0c1328] to-[#070a13] border border-white/5 rounded-xl relative overflow-hidden group">
-              <div className="absolute top-0 right-0 w-20 h-20 bg-brand-purple/10 blur-xl pointer-events-none rounded-full" />
-              <h5 className="text-[9px] font-bold text-slate-200 tracking-wider flex items-center gap-1 uppercase">
-                <Sparkles className="h-3 w-3 text-brand-purple" />
-                Upgrade to Pro
-              </h5>
-              <p className="text-[8px] text-slate-500 leading-relaxed mt-1 mb-2.5">
-                Unlock semantic search, career pathing & resume diagnostics.
-              </p>
-              <button className="w-full py-1 bg-[#090f1d] hover:bg-[#131b34] text-[8px] font-bold uppercase tracking-wider text-slate-300 rounded-lg border border-white/10 transition-colors">
-                Upgrade Now
-              </button>
-            </div>
-
             {/* Help / Logout */}
             <div className="space-y-0.5 text-slate-400">
-              <Link
-                href="/support"
-                className="flex items-center gap-2.5 px-3 py-1.5 text-[10px] font-semibold hover:text-white transition-colors"
-              >
-                <HelpCircle className="h-3.5 w-3.5 text-slate-500" />
-                Support
-              </Link>
-              <Link
-                href="/join"
+              {isAdmin && (
+                <Link
+                  href="/overview"
+                  className="flex items-center gap-2.5 px-3 py-1.5 text-[10px] font-semibold hover:text-white transition-colors"
+                >
+                  <ShieldAlert className="h-3.5 w-3.5 text-slate-500" />
+                  Admin Console
+                </Link>
+              )}
+              <button
+                type="button"
+                onClick={handleSignOut}
                 className="flex items-center gap-2.5 px-3 py-1.5 text-[10px] font-semibold hover:text-brand-pink transition-colors"
               >
                 <LogOut className="h-3.5 w-3.5 text-slate-500" />
-                Sign Out
-              </Link>
+                {signOutFailed ? "Sign out unavailable — retry" : "Sign Out"}
+              </button>
             </div>
 
           </div>
@@ -335,11 +344,11 @@ export default function PortalLayout({ children }: PortalLayoutProps) {
                           </div>
                           <div className="space-y-1">
                             <span className="text-[8px] font-extrabold uppercase tracking-widest text-slate-500 block">
-                              Active Calendar Connection
+                              Calendar integration status
                             </span>
                             <h4 className="text-xs font-bold text-slate-200">Google Calendar</h4>
                             <p className="text-[10px] text-slate-500 leading-normal">
-                              Hackathon registration milestones and event kickoff timings are automatically synchronised.
+                              Google Calendar is not connected. Event dates remain in HackTrack and are not sent to an external calendar.
                             </p>
                           </div>
                         </div>
@@ -349,8 +358,8 @@ export default function PortalLayout({ children }: PortalLayoutProps) {
                             <Lock className="h-3.5 w-3.5 text-slate-500" />
                             Auto-sync schedules
                           </span>
-                          <span className="text-brand-emerald font-bold tracking-wider uppercase text-[9px] bg-brand-emerald/10 border border-brand-emerald/20 px-2.5 py-0.5 rounded">
-                            Active
+                          <span className="text-slate-500 font-bold tracking-wider uppercase text-[9px] bg-white/5 border border-white/10 px-2.5 py-0.5 rounded">
+                            Not connected
                           </span>
                         </div>
                       </div>
@@ -365,62 +374,27 @@ export default function PortalLayout({ children }: PortalLayoutProps) {
                               <span className="text-[8px] font-extrabold uppercase tracking-widest text-slate-500 block">
                                 Companion utility
                               </span>
-                              <span className="text-[9px] font-bold text-slate-500">v1.2.4</span>
+                              <span className="text-[9px] font-bold text-slate-500">Unavailable</span>
                             </div>
-                            <h4 className="text-xs font-bold text-slate-200">Chrome Opportunity Scraper</h4>
+                            <h4 className="text-xs font-bold text-slate-200">Browser opportunity companion</h4>
                             <p className="text-[10px] text-slate-500 leading-normal">
-                              Clip opportunities directly from Devpost, Unstop, or Twitter, and sync them to your Saved tab instantly.
+                              Extension installation and opportunity syncing are not configured yet.
                             </p>
                           </div>
                         </div>
-
-                        {/* Copy API key */}
-                        <div className="space-y-1.5">
-                          <span className="text-[8px] font-extrabold uppercase tracking-widest text-slate-500 block px-1">
-                            API Synchronisation Token
-                          </span>
-                          <div className="flex gap-2">
-                            <div className="flex-1 bg-[#04060c] border border-white/5 rounded-xl px-3 py-2 font-mono text-[10px] text-brand-blue flex items-center justify-between truncate select-text">
-                              <span>{syncToken}</span>
-                            </div>
-                            <button
-                              onClick={handleCopyToken}
-                              className="px-3.5 py-2 bg-[#090f1d] border border-white/5 hover:border-brand-blue/30 text-[10px] font-bold uppercase tracking-wider text-slate-300 hover:text-white rounded-xl transition-all flex items-center gap-1.5"
-                            >
-                              {copiedToken ? (
-                                <>
-                                  <Check className="h-3.5 w-3.5 text-brand-emerald" />
-                                  Copied
-                                </>
-                              ) : (
-                                <>
-                                  <Copy className="h-3.5 w-3.5" />
-                                  Copy
-                                </>
-                              )}
-                            </button>
-                          </div>
+                        <div className="rounded-xl border border-white/5 bg-[#04060c] px-3 py-3">
+                          <span className="block text-[8px] font-extrabold uppercase tracking-widest text-slate-500">Integration status</span>
+                          <p className="mt-1 text-xs font-semibold text-slate-300">Not connected</p>
+                          <p className="mt-1 text-[10px] leading-normal text-slate-500">The browser companion is not configured for this account. No API credential is available here.</p>
                         </div>
 
-                        {/* Download link */}
-                        <div className="pt-2">
-                          <a
-                            href="https://chrome.google.com/webstore"
-                            target="_blank"
-                            className="w-full py-2.5 bg-gradient-to-r from-brand-indigo to-brand-blue text-white text-[10px] font-bold uppercase tracking-wider rounded-xl shadow-lg shadow-brand-indigo/15 hover:shadow-brand-indigo/25 flex items-center justify-center gap-1.5"
-                          >
-                            Install Extension
-                            <ExternalLink className="h-3.5 w-3.5" />
-                          </a>
-                        </div>
+                        <div className="pt-2 text-center text-[10px] font-semibold text-slate-500">No external extension is available to install.</div>
                       </div>
                     )}
                   </div>
 
-                  {/* Modal Footer status */}
-                  <div className="pt-4 border-t border-white/5 mt-5 flex items-center justify-between text-[8px] text-slate-500 font-semibold tracking-wider uppercase">
-                    <span>Active Gateway: EU-West</span>
-                    <span className="text-brand-emerald">Synced</span>
+                  <div className="pt-4 border-t border-white/5 mt-5 text-[8px] text-slate-500 font-semibold tracking-wider uppercase">
+                    Integrations shown here are not configured for this account.
                   </div>
 
                 </motion.div>

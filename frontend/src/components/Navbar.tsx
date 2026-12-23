@@ -2,17 +2,25 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Terminal, Shield, Menu, X, Cpu, Search } from "lucide-react";
+import { Terminal, Menu, X, Search } from "lucide-react";
 import { useState } from "react";
-import PlatformNavigator from "@/components/shared/PlatformNavigator";
+import { useRouter } from "next/navigation";
 
 export default function Navbar() {
-  const pathname = usePathname();
+  const pathname = usePathname() ?? "";
+  const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [searchInput, setSearchInput] = useState("");
 
-  // Show navbar ONLY on home and join pages
-  const showNavbar = pathname === "/" || pathname === "/join";
+  // Show the public navbar on public discovery routes as well as home and join.
+  const showNavbar = pathname === "/" || pathname === "/join" || pathname === "/discover" || pathname.startsWith("/events/");
   if (!showNavbar) return null;
+
+  const submitSearch = (event: React.FormEvent) => {
+    event.preventDefault();
+    const query = searchInput.trim();
+    router.push(query ? `/discover?search=${encodeURIComponent(query)}` : "/discover");
+  };
 
   const navLinks = [
     { name: "Discover", href: "/discover" },
@@ -39,15 +47,18 @@ export default function Navbar() {
             </span>
           </Link>
 
-          {/* Search Box inside header (matching Image 5!) */}
-          <div className="relative hidden lg:block w-56">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-500" />
+          {/* Search form navigates to Discover with a search query. */}
+          <form onSubmit={submitSearch} className="relative hidden lg:block w-56" role="search">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
             <input
-              type="text"
-              placeholder="Search events, communities..."
+              type="search"
+              aria-label="Search events"
+              value={searchInput}
+              onChange={(event) => setSearchInput(event.target.value)}
+              placeholder="Search events..."
               className="w-full pl-9 pr-3 py-1.5 bg-[#090f1d]/60 border border-white/5 rounded-lg text-xs text-slate-300 placeholder-slate-500 focus:outline-none focus:border-brand-blue/30 font-medium"
             />
-          </div>
+          </form>
         </div>
 
         {/* Desktop Navigation Links */}

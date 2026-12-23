@@ -1,21 +1,20 @@
 // ─────────────────────────────────────────────────────────────
 // HackTrack — Global Zustand Store
-// Single source of truth for all cross-cutting application state.
-// Split into slices: auth, ui, events, notifications.
+// Client-only UI and notification state. Bookmarks live in PostgreSQL
+// and are never stored in localStorage or Zustand.
 // ─────────────────────────────────────────────────────────────
 
 import { create } from "zustand";
-import { persist, createJSONStorage } from "zustand/middleware";
-import type { User, Notification, SavedEvent } from "@/types";
+import type { User, Notification } from "@/types";
 
 // ─── Auth Slice ───────────────────────────────────────────────
 
 interface AuthSlice {
   user: User | null;
-  token: string | null;
   isLoggedIn: boolean;
+  isAuthLoading: boolean;
   setUser: (user: User | null) => void;
-  setToken: (token: string | null) => void;
+  setAuthLoading: (loading: boolean) => void;
   logout: () => void;
 }
 
@@ -28,21 +27,6 @@ interface UISlice {
   setSidebarOpen: (open: boolean) => void;
   setActiveModal: (modalId: string | null) => void;
   toggleCommandPalette: () => void;
-}
-
-// ─── Events Slice ─────────────────────────────────────────────
-
-interface EventsSlice {
-  savedEvents: SavedEvent[];
-  activeFilter: string;
-  searchQuery: string;
-  setSavedEvents: (events: SavedEvent[]) => void;
-  addSavedEvent: (event: SavedEvent) => void;
-  removeSavedEvent: (id: string) => void;
-  updateEventStatus: (id: string, status: SavedEvent["savedStatus"]) => void;
-  updateEventScratchpad: (id: string, scratchpad: string) => void;
-  setActiveFilter: (filter: string) => void;
-  setSearchQuery: (query: string) => void;
 }
 
 // ─── Notifications Slice ──────────────────────────────────────
@@ -59,126 +43,75 @@ interface NotificationsSlice {
 
 // ─── Combined Store Type ──────────────────────────────────────
 
-type AppStore = AuthSlice & UISlice & EventsSlice & NotificationsSlice;
+type AppStore = AuthSlice & UISlice & NotificationsSlice;
 
 // ─── Store Implementation ──────────────────────────────────────
 
-export const useAppStore = create<AppStore>()(
-  persist(
-    (set) => ({
-      // ── Auth ──────────────────────────────────────────
-      user: null,
-      token: null,
-      isLoggedIn: false,
+export const useAppStore = create<AppStore>()((set) => ({
+  // ── Auth ──────────────────────────────────────────
+  user: null,
+  isLoggedIn: false,
+  isAuthLoading: true,
 
-      setUser: (user) =>
-        set({ user, isLoggedIn: user !== null }),
+  setUser: (user) =>
+    set({ user, isLoggedIn: user !== null }),
 
-      setToken: (token) =>
-        set({ token }),
+  setAuthLoading: (isAuthLoading) => set({ isAuthLoading }),
 
-      logout: () =>
-        set({ user: null, token: null, isLoggedIn: false }),
+  logout: () =>
+    set({ user: null, isLoggedIn: false, isAuthLoading: false }),
 
-      // ── UI ────────────────────────────────────────────
-      sidebarOpen: true,
-      activeModal: null,
-      isCommandPaletteOpen: false,
+  // ── UI ────────────────────────────────────────────
+  sidebarOpen: true,
+  activeModal: null,
+  isCommandPaletteOpen: false,
 
-      setSidebarOpen: (open) => set({ sidebarOpen: open }),
-      setActiveModal: (modalId) => set({ activeModal: modalId }),
-      toggleCommandPalette: () =>
-        set((state) => ({ isCommandPaletteOpen: !state.isCommandPaletteOpen })),
+  setSidebarOpen: (open) => set({ sidebarOpen: open }),
+  setActiveModal: (modalId) => set({ activeModal: modalId }),
+  toggleCommandPalette: () =>
+    set((state) => ({ isCommandPaletteOpen: !state.isCommandPaletteOpen })),
 
-      // ── Events ────────────────────────────────────────
-      savedEvents: [],
-      activeFilter: "saved",
-      searchQuery: "",
+  // ── Notifications ─────────────────────────────────
+  notifications: [],
+  unreadCount: 0,
 
-      setSavedEvents: (events) => set({ savedEvents: events }),
+  addNotification: (notification) =>
+    set((state) => ({
+      notifications: [notification, ...state.notifications],
+      unreadCount: state.unreadCount + 1,
+    })),
 
-      addSavedEvent: (event) =>
-        set((state) => ({
-          savedEvents: [...state.savedEvents, event],
-        })),
+  markAsRead: (id) =>
+    set((state) => ({
+      notifications: state.notifications.map((n) =>
+        n.id === id ? { ...n, read: true } : n
+      ),
+      unreadCount: Math.max(0, state.unreadCount - 1),
+    })),
 
-      removeSavedEvent: (id) =>
-        set((state) => ({
-          savedEvents: state.savedEvents.filter((e) => e.id !== id),
-        })),
-
-      updateEventStatus: (id, status) =>
-        set((state) => ({
-          savedEvents: state.savedEvents.map((e) =>
-            e.id === id ? { ...e, savedStatus: status } : e
-          ),
-        })),
-
-      updateEventScratchpad: (id, scratchpad) =>
-        set((state) => ({
-          savedEvents: state.savedEvents.map((e) =>
-            e.id === id ? { ...e, scratchpad } : e
-          ),
-        })),
-
-      setActiveFilter: (filter) => set({ activeFilter: filter }),
-      setSearchQuery: (query) => set({ searchQuery: query }),
-
-      // ── Notifications ─────────────────────────────────
-      notifications: [],
+  markAllAsRead: () =>
+    set((state) => ({
+      notifications: state.notifications.map((n) => ({ ...n, read: true })),
       unreadCount: 0,
+    })),
 
-      addNotification: (notification) =>
-        set((state) => ({
-          notifications: [notification, ...state.notifications],
-          unreadCount: state.unreadCount + 1,
-        })),
+  clearNotification: (id) =>
+    set((state) => ({
+      notifications: state.notifications.filter((n) => n.id !== id),
+    })),
 
-      markAsRead: (id) =>
-        set((state) => ({
-          notifications: state.notifications.map((n) =>
-            n.id === id ? { ...n, read: true } : n
-          ),
-          unreadCount: Math.max(0, state.unreadCount - 1),
-        })),
-
-      markAllAsRead: () =>
-        set((state) => ({
-          notifications: state.notifications.map((n) => ({ ...n, read: true })),
-          unreadCount: 0,
-        })),
-
-      clearNotification: (id) =>
-        set((state) => ({
-          notifications: state.notifications.filter((n) => n.id !== id),
-        })),
-
-      clearAll: () => set({ notifications: [], unreadCount: 0 }),
-    }),
-    {
-      name: "hacktrack-store",
-      storage: createJSONStorage(() => localStorage),
-      // Only persist auth + events data, not transient UI state
-      partialize: (state) => ({
-        user: state.user,
-        token: state.token,
-        isLoggedIn: state.isLoggedIn,
-        savedEvents: state.savedEvents,
-        activeFilter: state.activeFilter,
-      }),
-    }
-  )
-);
+  clearAll: () => set({ notifications: [], unreadCount: 0 }),
+}));
 
 // ─── Selector Hooks (convenience exports) ─────────────────────
 
 export const useAuth = () =>
   useAppStore((s) => ({
     user: s.user,
-    token: s.token,
     isLoggedIn: s.isLoggedIn,
+    isAuthLoading: s.isAuthLoading,
     setUser: s.setUser,
-    setToken: s.setToken,
+    setAuthLoading: s.setAuthLoading,
     logout: s.logout,
   }));
 
@@ -190,20 +123,6 @@ export const useUI = () =>
     setSidebarOpen: s.setSidebarOpen,
     setActiveModal: s.setActiveModal,
     toggleCommandPalette: s.toggleCommandPalette,
-  }));
-
-export const useEvents = () =>
-  useAppStore((s) => ({
-    savedEvents: s.savedEvents,
-    activeFilter: s.activeFilter,
-    searchQuery: s.searchQuery,
-    setSavedEvents: s.setSavedEvents,
-    addSavedEvent: s.addSavedEvent,
-    removeSavedEvent: s.removeSavedEvent,
-    updateEventStatus: s.updateEventStatus,
-    updateEventScratchpad: s.updateEventScratchpad,
-    setActiveFilter: s.setActiveFilter,
-    setSearchQuery: s.setSearchQuery,
   }));
 
 export const useNotifications = () =>

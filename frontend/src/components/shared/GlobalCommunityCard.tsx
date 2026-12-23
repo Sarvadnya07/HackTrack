@@ -85,7 +85,7 @@ export default function GlobalCommunityCard({ guild }: GlobalCommunityCardProps)
           <Sparkles className="h-3 w-3 animate-pulse" /> Pinned Guild Debate
         </span>
         <p className="text-[10px] text-slate-300 font-semibold leading-relaxed hover:underline cursor-pointer flex items-center justify-between gap-2">
-          "{guild.pinnedTopic}"
+          &quot;{guild.pinnedTopic}&quot;
           <ArrowRight className="h-3.5 w-3.5 text-slate-500 flex-shrink-0" />
         </p>
       </div>

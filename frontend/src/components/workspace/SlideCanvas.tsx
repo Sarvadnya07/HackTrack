@@ -1,7 +1,17 @@
 import { PenTool, Share2, Play, Sparkles, Bot } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-export function SlideCanvas({ slide }: { slide: any }) {
+export interface SlideData {
+  id: number;
+  title: string;
+  canvasTitle: string;
+  canvasBold: string;
+  canvasHighlight: string;
+  canvasEnd: string;
+  speakerNotes: string;
+}
+
+export function SlideCanvas({ slide }: { slide: SlideData | null }) {
   if (!slide) return <div className="flex-1 p-6 text-white">No slide selected</div>;
 
   return (

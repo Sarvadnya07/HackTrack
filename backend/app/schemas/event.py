@@ -1,61 +1,127 @@
-"""
-HackTrack Backend — Pydantic Schemas for Events
-"""
+"""Public event API contract. Datetimes are ISO 8601; naive inputs are rejected."""
 
 import uuid
-from datetime import datetime, date
-from pydantic import BaseModel, HttpUrl, ConfigDict
-from typing import Optional
+from datetime import date, datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator, model_validator
 
 
 class EventRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-
     id: uuid.UUID
     title: str
-    description: Optional[str] = None
+    description: str | None
     category: str
-    tags: list[str] = []
-    start_date: Optional[date] = None
-    end_date: Optional[date] = None
-    registration_deadline: Optional[datetime] = None
-    location: Optional[str] = None
-    is_virtual: bool
-    prize_pool: Optional[str] = None
-    organizer: Optional[str] = None
-    participants_count: int
-    registration_url: Optional[str] = None
-    source_url: Optional[str] = None
-    cover_image_url: Optional[str] = None
-    status: str
-    relevance_score: Optional[float] = None
+    event_type: str | None
+    tags: list[str]
+    required_skills: list[str]
+    difficulty: str | None
+    start_date: date | None
+    end_date: date | None
+    registration_deadline: datetime | None
+    timezone: str
+    location: str | None
+    format: Literal["online", "offline", "hybrid"]
+    venue: str | None
+    address: str | None
+    city: str | None
+    state: str | None
+    country: str | None
+    pincode: str | None
+    prize_pool: str | None
+    organizer: str | None
+    organizer_url: str | None
+    registration_url: str | None
+    source_url: str | None
+    cover_image_url: str | None
+    # Optional verified coordinates with provenance. Nullable when the event
+    # has no verified map location.
+    latitude: float | None = None
+    longitude: float | None = None
+    location_precision: str | None = None
+    location_source: str | None = None
+    location_geocoded_at: str | None = None
+    status: Literal["draft", "published", "cancelled", "completed"]
+    published_at: datetime | None
+    first_seen_at: datetime
+    last_verified_at: datetime | None
     created_at: datetime
-
-
-class EventCreate(BaseModel):
-    title: str
-    description: Optional[str] = None
-    category: str
-    tags: list[str] = []
-    start_date: Optional[date] = None
-    end_date: Optional[date] = None
-    registration_deadline: Optional[datetime] = None
-    location: Optional[str] = None
-    is_virtual: bool = True
-    prize_pool: Optional[str] = None
-    organizer: Optional[str] = None
-    registration_url: Optional[str] = None
-    source_url: Optional[str] = None
-    cover_image_url: Optional[str] = None
+    updated_at: datetime
 
 
 class EventList(BaseModel):
     data: list[EventRead]
-    total: int
+    pagination: "EventPagination"
+
+
+class EventPagination(BaseModel):
     page: int
-    limit: int
+    page_size: int
+    total: int
     has_next: bool
 
 
+class EventCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=512)
+    description: str | None = None
+    category: str = Field(min_length=1, max_length=100)
+    event_type: str | None = None
+    tags: list[str] = Field(default_factory=list)
+    required_skills: list[str] = Field(default_factory=list)
+    difficulty: Literal["beginner", "intermediate", "advanced", "all_levels"] | None = None
+    start_date: date | None = None
+    end_date: date | None = None
+    registration_deadline: datetime | None = None
+    timezone: str = "UTC"
+    location: str | None = None
+    format: Literal["online", "offline", "hybrid"] = "online"
+    venue: str | None = None
+    address: str | None = None
+    city: str | None = None
+    state: str | None = None
+    country: str | None = None
+    pincode: str | None = None
+    organizer: str | None = None
+    organizer_url: HttpUrl | None = None
+    registration_url: HttpUrl | None = None
+    source_url: HttpUrl | None = None
+
+    @field_validator("registration_deadline")
+    @classmethod
+    def require_aware_deadline(cls, value):
+        if value is not None and value.utcoffset() is None:
+            raise ValueError("registration_deadline must include a timezone")
+        return value
+
+    @model_validator(mode="after")
+    def validate_date_order(self):
+        if self.start_date and self.end_date and self.end_date < self.start_date:
+            raise ValueError("end_date must be on or after start_date")
+        return self
+
+
 class SaveEventRequest(BaseModel):
-    status: str  # saved | interested | registered | attended
+    status: Literal["saved", "interested", "registered", "attended"]
+
+
+# ─── Map event response ─────────────────────────────────────────
+
+
+class MapEventItem(BaseModel):
+    event: EventRead
+    latitude: float
+    longitude: float
+    location_precision: str | None = None
+    location_source: str | None = None
+
+
+class MapMeta(BaseModel):
+    total: int
+    unmapped_count: int
+    truncated: bool
+
+
+class MapResponse(BaseModel):
+    data: list[MapEventItem]
+    meta: MapMeta

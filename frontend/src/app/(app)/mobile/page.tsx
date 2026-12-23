@@ -26,7 +26,7 @@ export default function MobileAppExperience() {
               Mobile App Experience
             </h2>
             <p className="text-xs font-semibold text-slate-400 tracking-wide">
-              A high-fidelity emulator representing HackTrack's native mobile developer ecosystem.
+              A high-fidelity emulator representing HackTrack&apos;s native mobile developer ecosystem.
             </p>
           </div>
 

@@ -2,15 +2,20 @@ import * as React from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ChevronDown, Search } from "lucide-react";
 
+export interface DataRow {
+  id?: string | number;
+  [key: string]: React.ReactNode;
+}
+
 interface Column {
   key: string;
   label: string;
-  render?: (row: any) => React.ReactNode;
+  render?: (row: DataRow) => React.ReactNode;
 }
 
 interface DataTableProps {
   columns: Column[];
-  data: any[];
+  data: DataRow[];
   searchable?: boolean;
 }
 
@@ -46,7 +51,7 @@ export function DataTable({ columns, data, searchable = true }: DataTableProps) 
           </TableHeader>
           <TableBody>
             {data.map((row, i) => (
-              <TableRow key={row.id || i} className="border-b border-white/5 hover:bg-white/5 transition-colors">
+              <TableRow key={row.id ?? i} className="border-b border-white/5 hover:bg-white/5 transition-colors">
                 {columns.map((col) => (
                   <TableCell key={col.key} className="py-3 text-sm text-[#F8FAFC]">
                     {col.render ? col.render(row) : row[col.key]}

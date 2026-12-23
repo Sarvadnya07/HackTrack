@@ -8,11 +8,15 @@ export interface User {
   name: string;
   email: string;
   avatar?: string;
+  bio?: string;
   college?: string;
+  city?: string;
+  githubUrl?: string;
+  linkedinUrl?: string;
   skills: string[];
   talentPercentile?: number;
   resumeScore?: number;
-  role: "user" | "admin";
+  role: "user" | "admin" | "super_admin";
   createdAt: string;
 }
 
@@ -37,10 +41,84 @@ export interface Event {
   createdAt: string;
 }
 
-export interface SavedEvent extends Event {
-  savedStatus: "saved" | "interested" | "registered" | "attended";
-  scratchpad?: string;
-  calendarSynced?: boolean;
+/** Backend GET /events contract. Dates are YYYY-MM-DD; timestamps are ISO 8601
+ * with an explicit UTC offset. Null values are explicit in JSON responses. */
+export interface EventApiRecord {
+  id: string;
+  title: string;
+  description: string | null;
+  category: string;
+  event_type: string | null;
+  tags: string[];
+  required_skills: string[];
+  difficulty: "beginner" | "intermediate" | "advanced" | "all_levels" | null;
+  start_date: string | null;
+  end_date: string | null;
+  registration_deadline: string | null;
+  timezone: string;
+  location: string | null;
+  format: "online" | "offline" | "hybrid";
+  venue: string | null;
+  address: string | null;
+  city: string | null;
+  state: string | null;
+  country: string | null;
+  pincode: string | null;
+  prize_pool: string | null;
+  organizer: string | null;
+  organizer_url: string | null;
+  registration_url: string | null;
+  source_url: string | null;
+  cover_image_url: string | null;
+  status: "draft" | "published" | "cancelled" | "completed";
+  published_at: string | null;
+  first_seen_at: string;
+  last_verified_at: string | null;
+  created_at: string;
+  updated_at: string;
+  // Optional verified coordinates with provenance. Nullable when the event
+  // has no verified map location.
+  latitude: number | null;
+  longitude: number | null;
+  location_precision: string | null;
+  location_source: string | null;
+  location_geocoded_at: string | null;
+}
+
+export interface EventListApiResponse {
+  data: EventApiRecord[];
+  pagination: { page: number; page_size: number; total: number; has_next: boolean };
+}
+
+/** Backend GET /events/map item contract. */
+export interface MapEventItem {
+  event: EventApiRecord;
+  latitude: number;
+  longitude: number;
+  location_precision: string | null;
+  location_source: string | null;
+}
+
+/** Backend GET /events/map response contract. */
+export interface MapResponse {
+  data: MapEventItem[];
+  meta: {
+    total: number;
+    unmapped_count: number;
+    truncated: boolean;
+  };
+}
+
+/** Backend GET /users/me/saved-events item contract. */
+export interface SavedEventApiRecord {
+  event: EventApiRecord;
+  saved_at: string;
+  saved_status: string;
+}
+
+export interface SavedEventListApiResponse {
+  data: SavedEventApiRecord[];
+  pagination: { page: number; page_size: number; total: number; has_next: boolean };
 }
 
 export interface Internship {
@@ -61,13 +139,30 @@ export interface Internship {
   tags: string[];
 }
 
-export interface Recommendation {
-  id: string;
-  eventId: string;
-  event: Event;
-  score: number;
-  reasons: string[];
-  generatedAt: string;
+export type RecommendationMode = "personalized" | "fallback";
+
+export type RecommendationReasonCode =
+  | "skill_match"
+  | "city_match"
+  | "saved_category_match"
+  | "saved_type_match";
+
+export interface RecommendationReasonApi {
+  code: RecommendationReasonCode;
+  label: string;
+  matched_values: string[];
+}
+
+export interface RecommendationApiRecord {
+  event: EventApiRecord;
+  relevance_score: number;
+  reasons: RecommendationReasonApi[];
+}
+
+export interface RecommendationListApiResponse {
+  data: RecommendationApiRecord[];
+  pagination: { page: number; page_size: number; total: number; has_next: boolean };
+  recommendation_mode: RecommendationMode;
 }
 
 export interface ChatMessage {

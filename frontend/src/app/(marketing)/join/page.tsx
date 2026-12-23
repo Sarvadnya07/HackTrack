@@ -1,30 +1,41 @@
 "use client";
 
 import Link from "next/link";
-import { Terminal, Shield, Cpu, Github, Chrome, ArrowRight, RotateCw, CheckCircle2 } from "lucide-react";
+import { Terminal, Cpu, Github, Chrome, ArrowRight, RotateCw, CheckCircle2 } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { authApi } from "@/services/api";
+import { useAppStore } from "@/store/useAppStore";
+import { useWorkOSAuthStatus } from "@/components/auth/WorkOSAuthFeatureProvider";
 
 export default function Join() {
   const router = useRouter();
-  const [email, setEmail] = useState("developer@node.local");
-  const [password, setPassword] = useState("password123");
+  const workosAuth = useWorkOSAuthStatus();
+  const [isRegistering, setIsRegistering] = useState(false);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [loginSuccess, setLoginSuccess] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
-    
-    // Simulate server connecting pipeline authentication
-    setTimeout(() => {
-      setIsLoading(false);
+    setError(null);
+    try {
+      const user = isRegistering
+        ? await authApi.register(name, email, password)
+        : await authApi.login(email, password);
+      useAppStore.getState().setUser(user);
       setLoginSuccess(true);
-      
-      setTimeout(() => {
-        router.push("/profile");
-      }, 1000);
-    }, 1800);
+      router.push("/profile");
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : (cause as { message?: string })?.message;
+      setError(message || "Unable to sign in. Check your details and try again.");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -104,25 +115,18 @@ export default function Join() {
           <div className="space-y-6 z-10 max-w-md my-auto">
             
             <h1 className="text-4xl font-extrabold tracking-tight text-white leading-tight">
-              Welcome to <span className="bg-gradient-to-r from-brand-blue to-brand-purple bg-clip-text text-transparent">the Nexus.</span>
+              Welcome to <span className="bg-gradient-to-r from-brand-blue to-brand-purple bg-clip-text text-transparent">HackTrack.</span>
             </h1>
             
             <p className="text-slate-400 text-sm leading-relaxed font-normal">
-              Access the developer-centric opportunity platform. Precision tools, curated events, and intelligent matching await.
+              Discover hackathons, workshops, competitions and conferences. Create an account to save your profile and skills.
             </p>
-
-            {/* System Status pulse */}
-            <div className="inline-flex items-center gap-2 px-3 py-1 bg-brand-blue/10 border border-brand-blue/20 text-brand-blue text-[10px] font-bold uppercase tracking-wider rounded-full">
-              <span className="h-1.5 w-1.5 rounded-full bg-brand-blue animate-pulse shadow-[0_0_8px_rgba(59,130,246,0.8)]" />
-              System Online
-            </div>
 
           </div>
 
-          {/* Futuristic bottom visual placeholder representing deep-core operations */}
           <div className="flex items-center gap-3 text-slate-600 text-xs font-semibold uppercase tracking-wider z-10">
-            <Cpu className="h-4.5 w-4.5 text-slate-500" />
-            <span>Decentralized Core // Version 2.0</span>
+            <Cpu className="h-4.5 w-4.5 text-slate-500" aria-hidden="true" />
+            <span>HackTrack Phase 1</span>
           </div>
 
           {/* Diagonal laser aesthetic lines */}
@@ -136,14 +140,48 @@ export default function Join() {
           <div className="w-full max-w-md space-y-8 glass-panel rounded-2xl p-8 border border-white/5 bg-[#090f1d]/50 shadow-xl">
             
             <div className="space-y-2 text-center lg:text-left">
-              <h2 className="text-2xl font-bold tracking-tight text-white">Authenticate</h2>
+              <h2 className="text-2xl font-bold tracking-tight text-white">{isRegistering ? "Create account" : "Authenticate"}</h2>
               <p className="text-xs text-slate-400 font-semibold tracking-wide uppercase">
                 Enter your credentials to access the terminal.
               </p>
             </div>
 
-            {/* Simulated Authenticate Form */}
+            {workosAuth.enabled && (
+              <section aria-label="WorkOS staging authentication" className="space-y-3 rounded-xl border border-brand-blue/20 bg-brand-blue/5 p-4">
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-100">WorkOS Staging</h3>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-400">
+                    This verifies a separate WorkOS identity. Account linking and access to existing HackTrack data are not enabled yet.
+                  </p>
+                </div>
+                {workosAuth.ready ? (
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <a href="/sign-in" className="rounded-lg border border-brand-blue/40 px-3 py-2.5 text-center text-xs font-semibold text-brand-blue transition-colors hover:bg-brand-blue/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue">
+                      Sign in with WorkOS
+                    </a>
+                    <a href="/sign-up" className="rounded-lg border border-white/10 px-3 py-2.5 text-center text-xs font-semibold text-slate-200 transition-colors hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue">
+                      Sign up with WorkOS
+                    </a>
+                  </div>
+                ) : (
+                  <p role="alert" className="text-xs text-amber-300">
+                    WorkOS authentication is enabled but not ready: {workosAuth.error ?? "check the local WorkOS configuration."}
+                  </p>
+                )}
+                <p className="text-[11px] text-slate-500">
+                  Provider availability depends on WorkOS Staging configuration. Google, GitHub, Apple and Microsoft credentials have not been verified.
+                </p>
+              </section>
+            )}
+
+            {/* Backend-authenticated form */}
             <form onSubmit={handleLogin} className="space-y-5">
+              {isRegistering && (
+                <div className="space-y-1.5">
+                  <label htmlFor="name" className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">Name</label>
+                  <input id="name" type="text" required minLength={2} maxLength={100} value={name} onChange={(event) => setName(event.target.value)} className="w-full px-4 py-2.5 bg-[#090f1d] border border-white/5 rounded-xl text-slate-200 focus:outline-none focus:border-brand-blue/30 text-sm font-medium tracking-wide transition-all" autoComplete="name" />
+                </div>
+              )}
               
               {/* Input: Email */}
               <div className="space-y-1.5">
@@ -166,9 +204,7 @@ export default function Join() {
                   <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">
                     Password
                   </label>
-                  <Link href="/join?recovery=true" className="text-[10px] font-bold text-brand-blue hover:text-brand-purple tracking-wide uppercase">
-                    Forgot key?
-                  </Link>
+                  <span className="text-[10px] text-slate-500">Password recovery is unavailable</span>
                 </div>
                 <input
                   type="password"
@@ -202,11 +238,12 @@ export default function Join() {
                   </>
                 ) : (
                   <>
-                    Execute Login
+                    {isRegistering ? "Create Account" : "Execute Login"}
                     <ArrowRight className="h-3.5 w-3.5" />
                   </>
                 )}
               </button>
+              {error && <p role="alert" className="text-xs text-red-400">{error}</p>}
 
             </form>
 
@@ -223,41 +260,31 @@ export default function Join() {
             {/* SSO Integrations */}
             <div className="grid grid-cols-2 gap-4">
               <button
-                onClick={() => {
-                  setIsLoading(true);
-                  setTimeout(() => {
-                    setIsLoading(false);
-                    setLoginSuccess(true);
-                    setTimeout(() => router.push("/profile"), 1000);
-                  }, 1200);
-                }}
+                type="button"
+                disabled
+                title="OAuth provider integration is not configured"
                 className="flex items-center justify-center gap-2 py-2.5 px-4 bg-[#090f1d] border border-white/5 hover:border-white/10 rounded-xl text-xs font-semibold text-slate-300 hover:text-white transition-all"
               >
                 <Github className="h-4 w-4" />
-                GitHub
+                GitHub (unavailable)
               </button>
               <button
-                onClick={() => {
-                  setIsLoading(true);
-                  setTimeout(() => {
-                    setIsLoading(false);
-                    setLoginSuccess(true);
-                    setTimeout(() => router.push("/profile"), 1000);
-                  }, 1200);
-                }}
+                type="button"
+                disabled
+                title="OAuth provider integration is not configured"
                 className="flex items-center justify-center gap-2 py-2.5 px-4 bg-[#090f1d] border border-white/5 hover:border-white/10 rounded-xl text-xs font-semibold text-slate-300 hover:text-white transition-all"
               >
                 <Chrome className="h-4 w-4 text-brand-purple" />
-                Google
+                Google (unavailable)
               </button>
             </div>
 
             {/* Access details */}
             <div className="text-center pt-2 text-xs font-medium text-slate-500">
-              No account found?{" "}
-              <Link href="/join?request=true" className="text-slate-300 hover:text-brand-blue transition-colors">
-                Request Access
-              </Link>
+              {isRegistering ? "Already registered? " : "No account? "}
+              <button type="button" onClick={() => { setIsRegistering((value) => !value); setError(null); }} className="text-slate-300 hover:text-brand-blue transition-colors">
+                {isRegistering ? "Sign in" : "Create one"}
+              </button>
             </div>
 
           </div>

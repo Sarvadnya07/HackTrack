@@ -1,0 +1,9 @@
+# Event API contract (HACK-CORE-01)
+
+`GET /events` returns `{ "data": EventApiRecord[], "pagination": { "page", "page_size", "total", "has_next" } }`. Query parameters: `page` (1+), `page_size` (1–100), `search`, `category`, `event_type`, `start_from`, `start_to`, `city`, `difficulty`, `sort_by`, and `sort_order`. Sort fields are limited to `start_date`, `created_at`, `published_at`, `registration_deadline`, and `title`; ties use ascending UUID order. Draft events never appear in public listing or detail responses. Cancelled and completed events remain discoverable with their lifecycle status.
+
+`GET /events/{event_id}` returns one `EventApiRecord`, or 404 for absent and non-public records. Invalid UUIDs and invalid query values use FastAPI's 422 response contract (`detail`, `errors`). Other HTTP errors use `{ "detail": string }`.
+
+Date-only `start_date`/`end_date` values serialize as `YYYY-MM-DD`; timestamps serialize as ISO 8601 with an offset. Submitted registration deadlines must include a timezone. `timezone` records the event's IANA timezone label and defaults to UTC. Nullable fields are emitted as JSON `null`. Public serializers omit internal relevance and embedding fields.
+
+The current data model retains the original status column, legacy `location`, `is_virtual`, `participants_count`, and AI metadata columns for backward data preservation. A separate `lifecycle_status` column drives public visibility; recognizable legacy values are mapped into it while the original values remain untouched, and unrecognized values map to hidden `draft` pending review. The structured API exposes venue/address/city/state/country fields and does not expose participant estimates or AI internals. Legacy `location` strings are preserved as-is and are not parsed into city or address because their structure is not verified.

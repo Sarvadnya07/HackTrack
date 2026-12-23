@@ -77,7 +77,7 @@ export default function SmartCalendar() {
 
       {/* Schedule Items List */}
       <div className="space-y-3">
-        <span className="text-[9px] font-extrabold uppercase tracking-widest text-slate-500 block">Today's Timeline</span>
+        <span className="text-[9px] font-extrabold uppercase tracking-widest text-slate-500 block">Today&apos;s Timeline</span>
         
         {schedule.map((item) => (
           <div key={item.id} className="flex gap-4 p-3 bg-slate-900/60 border border-white/5 rounded-xl hover:border-white/10 transition-all items-start">

@@ -5,7 +5,14 @@ import {
   LayoutDashboard, ShieldAlert, Activity, BarChart, Settings, 
   BrainCircuit, Database, ScrollText, FlaskConical, ChevronLeft
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+interface AdminLink {
+  name: string;
+  href: string;
+  icon: LucideIcon;
+}
 
 export function AdminSidebar() {
   const pathname = usePathname();
@@ -26,7 +33,7 @@ export function AdminSidebar() {
     { name: "Labs", href: "/overview/labs", icon: FlaskConical },
   ];
 
-  const renderLinks = (links: any[]) => (
+  const renderLinks = (links: AdminLink[]) => (
     <div className="space-y-0.5">
       {links.map((link) => {
         const Icon = link.icon;

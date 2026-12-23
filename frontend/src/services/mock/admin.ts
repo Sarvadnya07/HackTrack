@@ -1,7 +1,7 @@
 import { ScraperJob, PendingEvent, PartnerOrganizer, SystemUser } from "@/types";
 
 // Centralized mock data storage
-let mockScrapers: ScraperJob[] = [
+const mockScrapers: ScraperJob[] = [
   { id: "scr-1", source: "Meetup.com Pune", status: "active", collected: 142, latency: 120, reliability: 98, lastScraped: "Just now" },
   { id: "scr-2", source: "Devpost Global", status: "idle", collected: 84, latency: 240, reliability: 95, lastScraped: "4 mins ago" },
   { id: "scr-3", source: "Eventbrite Pune", status: "failed", collected: 0, latency: 0, reliability: 45, lastScraped: "2 hours ago" },

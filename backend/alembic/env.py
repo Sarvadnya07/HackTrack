@@ -13,7 +13,7 @@ from alembic import context
 # Import models so Alembic can detect schema changes
 from app.config import settings
 from app.database.base import Base
-from app.models import user, event  # noqa: F401 — ensures models are registered
+from app.models import user, event, admin_audit, user_identity  # noqa: F401 — ensures models are registered
 
 # ─── Alembic Config ───────────────────────────────────────────
 

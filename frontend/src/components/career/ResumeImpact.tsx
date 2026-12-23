@@ -31,7 +31,7 @@ export function ResumeImpact() {
             <CardTitle className="text-xs font-bold uppercase tracking-wider text-slate-400">Strength Score</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col items-center">
-            <div className="text-4xl font-mono font-extrabold text-white">{(data as any)?.strengthScore || 0}</div>
+            <div className="text-4xl font-mono font-extrabold text-white">{data?.strengthScore || 0}</div>
             <span className="text-[8px] font-bold uppercase tracking-widest text-brand-blue mt-1">TOP 5%</span>
           </CardContent>
         </Card>
@@ -41,7 +41,7 @@ export function ResumeImpact() {
             <CardTitle className="text-xs font-bold uppercase tracking-wider text-slate-400">Skill Credibility</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-             {(data as any)?.credibility?.map((skill: any) => (
+             {data?.credibility?.map((skill) => (
                 <div key={skill.name} className="space-y-1.5">
                   <div className="flex justify-between text-[10px] font-semibold text-slate-400">
                     <span>{skill.name}</span>

@@ -1,0 +1,195 @@
+import uuid
+from datetime import datetime, timezone
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy.exc import OperationalError, ProgrammingError
+
+from app.api.routes import admin
+from app.auth_state import MemoryAuthState
+from app.dependencies import get_current_user_id, get_db
+
+
+class ScalarRows:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def all(self):
+        return self.rows
+
+
+class Result:
+    def __init__(self, *, value=None, rows=None):
+        self.value = value
+        self.rows = rows or []
+
+    def scalar_one(self):
+        return self.value
+
+    def scalar_one_or_none(self):
+        return self.value
+
+    def scalars(self):
+        return ScalarRows(self.rows)
+
+
+def find_uuid(value):
+    if isinstance(value, uuid.UUID):
+        return value
+    if isinstance(value, dict):
+        for item in value.values():
+            found = find_uuid(item)
+            if found:
+                return found
+    return None
+
+
+class FakeDb:
+    def __init__(self, users):
+        self.users = users
+
+    async def execute(self, statement):
+        sql = str(statement).lower()
+        if "count(" in sql:
+            return Result(value=len(self.users))
+        if "where" in sql:
+            params = statement.compile().params
+            user_id = next((find_uuid(value) for value in params.values() if find_uuid(value)), None)
+            return Result(value=next((user for user in self.users if user.id == user_id), None))
+        values = list(statement.compile().params.values())
+        limit, offset = (values[-2], values[-1]) if " limit " in sql else (len(self.users), 0)
+        return Result(rows=list(self.users)[int(offset):int(offset) + int(limit)])
+
+
+def user_record(role, active=True):
+    user = type("UserRecord", (), {})()
+    user.id = uuid.uuid4()
+    user.name = "Person"
+    user.email = f"{role}-{user.id}@example.test"
+    user.role = role
+    user.is_active = active
+    user.is_verified = True
+    user.created_at = datetime.now(timezone.utc)
+    user.hashed_password = "must-never-leak"
+    return user
+
+
+@pytest.fixture
+def admin_client():
+    users = [user_record("admin"), user_record("user"), user_record("super_admin")]
+    db = FakeDb(users)
+    app = FastAPI()
+    app.state.auth_state = MemoryAuthState()
+    app.include_router(admin.router)
+
+    async def override_db():
+        yield db
+
+    app.dependency_overrides[get_db] = override_db
+    return app, users
+
+
+def request_as(app, user):
+    async def override_user_id():
+        return str(user.id)
+
+    app.dependency_overrides[get_current_user_id] = override_user_id
+
+
+def test_admin_users_rejects_anonymous_request(admin_client):
+    app, _users = admin_client
+    with TestClient(app) as client:
+        response = client.get("/admin/users")
+    assert response.status_code == 401
+
+
+def test_admin_users_rejects_normal_user(admin_client):
+    app, users = admin_client
+    request_as(app, next(user for user in users if user.role == "user"))
+    with TestClient(app) as client:
+        response = client.get("/admin/users")
+    assert response.status_code == 403
+
+
+def test_admin_users_rejects_deactivated_admin(admin_client):
+    app, users = admin_client
+    inactive = user_record("admin", active=False)
+    users.append(inactive)
+    request_as(app, inactive)
+    with TestClient(app) as client:
+        response = client.get("/admin/users")
+    assert response.status_code == 401
+
+
+def test_admin_users_rejects_invalid_role(admin_client):
+    app, users = admin_client
+    invalid = user_record("superuser")
+    users.append(invalid)
+    request_as(app, invalid)
+    with TestClient(app) as client:
+        response = client.get("/admin/users")
+    assert response.status_code == 403
+
+
+@pytest.mark.parametrize("role", ["admin", "super_admin"])
+def test_admin_users_accepts_authorized_roles_and_returns_safe_paginated_fields(admin_client, role):
+    app, users = admin_client
+    request_as(app, next(user for user in users if user.role == role))
+    with TestClient(app) as client:
+        response = client.get("/admin/users?page=1&limit=2")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["page"] == 1 and body["limit"] == 2
+    assert body["total"] == len(users)
+    assert body["has_next"] is (len(users) > 2)
+    assert len(body["data"]) == 2
+    expected = {"id", "name", "email", "role", "is_active", "is_verified", "created_at"}
+    for item in body["data"]:
+        assert set(item) == expected
+        assert "hashed_password" not in item
+        assert "must-never-leak" not in response.text
+
+
+def test_admin_users_returns_503_on_db_outage_and_timeout_without_leaking_details(admin_client):
+    app, users = admin_client
+    request_as(app, next(user for user in users if user.role == "admin"))
+
+    class OutageDb:
+        def __init__(self, exc):
+            self.exc = exc
+            self.calls = 0
+
+        async def execute(self, statement):
+            self.calls += 1
+            sql = str(statement).lower()
+            if "where" in sql:
+                admin_user = next(user for user in users if user.role == "admin")
+                return Result(value=admin_user)
+            raise self.exc
+
+        async def rollback(self):
+            return None
+
+    for exc in (
+        OperationalError("SELECT count(*) FROM users", {}, RuntimeError("postgresql://user:secret@host/db")),
+        TimeoutError("db timeout"),
+    ):
+        async def override_outage(current_exc=exc):
+            yield OutageDb(current_exc)
+
+        app.dependency_overrides[get_db] = override_outage
+        with TestClient(app) as client:
+            response = client.get("/admin/users")
+        assert response.status_code == 503
+        assert response.headers["Retry-After"] == "5"
+        assert "postgresql://" not in response.text
+        assert "SELECT" not in response.text
+
+    async def override_prog_err():
+        yield OutageDb(ProgrammingError("SELECT bad", {}, RuntimeError("bad sql")))
+
+    app.dependency_overrides[get_db] = override_prog_err
+    with TestClient(app, raise_server_exceptions=False) as client:
+        response = client.get("/admin/users")
+    assert response.status_code == 500

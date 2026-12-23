@@ -16,7 +16,7 @@ export function IncidentCard() {
       </div>
 
       <p className="text-xs text-rose-200/80 leading-relaxed font-medium mb-4">
-        Scraper source "Legacy Meetup Integration" has been rate limited. Automatic fallback is engaging. Expect duplicate event anomalies in the moderation queue.
+        Scraper source &quot;Legacy Meetup Integration&quot; has been rate limited. Automatic fallback is engaging. Expect duplicate event anomalies in the moderation queue.
       </p>
 
       <div className="flex items-center gap-3">

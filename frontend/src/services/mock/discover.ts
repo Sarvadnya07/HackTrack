@@ -1,6 +1,18 @@
-import { Event } from "@/types";
+export interface DiscoverEvent {
+  id: string;
+  title: string;
+  organizer: string;
+  tags: string[];
+  matchPercentage?: number;
+  location: string;
+  area: string;
+  date: string;
+  prizePool: string;
+  difficulty: string;
+  featured?: boolean;
+}
 
-const mockEvents = [
+const mockEvents: DiscoverEvent[] = [
   {
     id: "quantum-fintech-nexus",
     title: "Pune Global AI Hackathon 2024",
@@ -51,7 +63,7 @@ const mockEvents = [
 ];
 
 export const mockDiscoverApi = {
-  getEvents: async (): Promise<any[]> => {
+  getEvents: async (): Promise<DiscoverEvent[]> => {
     return new Promise((resolve) => setTimeout(() => resolve([...mockEvents]), 400));
   }
 };

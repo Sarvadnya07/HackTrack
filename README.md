@@ -31,7 +31,7 @@ Built on a highly sophisticated, cyber-dark design system, HackTrack enforces vi
 *   🤝 **Sprint Productivity Workspace**: Contextual planning boards that appear *only* when a user saves or registers for a specific milestone event.
 *   🧩 **Chrome Scraper Extension**: Housed cleanly inside the Settings integrations modal, displaying sync credentials and Manifest V3 downloads.
 *   📚 **Pune College Chapters & Guilds**: Unified local guild community cards directly inside the natural social Feed.
-*   🎛️ **AI Command Center Operations**: Tucked away inside Recommendations under a quiet "Power User Operations" panel.
+*   🎯 **Explainable Recommendations**: Rules-based upcoming event matches built from real profile skills, city, and saved-event history, with truthful reasons and a clear discovery fallback.
 *   🔒 **Enterprise Security Upgrades**: Protected via asynchronous JWT credentials, restricted CORS origins, and strict type constraints.
 
 ---
@@ -64,7 +64,7 @@ To prevent visual overload and "feature soup," advanced platform capabilities ar
 | **AI Career Coach** | `Profile Page` → AI Suite | Optional conversational career planner. |
 | **Productivity Workspace** | `Dashboard Page` → Contextual saved card button | Milestone sprint tracking, visible only upon registration. |
 | **Browser Extension** | `Settings Gear` → Integrations tab | Companion web scraper utility and sync keys. |
-| **AI Command Center** | `AI Recommendations` → Right column operations card | Power-user API telemetry and market forecasting metrics. |
+| **AI Command Center** | Direct `/command-center` route | Power-user API telemetry and market forecasting metrics. |
 | **Guild Networks** | `Community Feed` → College Chapters panel | Local community Chapters with active counters. |
 | **Live Stream** | `Discover Page` → Left sidebar scrolling ticker | Real-time browser scraper telemetry feed. |
 | **Mobile Emulator** | **COMPLETELY HIDDEN** (Direct developer path `/mobile`) | Dev testing environment for Simulated layouts. |
@@ -87,7 +87,9 @@ Ensure Python 3.11+ is installed:
 ```bash
 cd backend
 python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
+# On Linux: source venv/bin/activate  
+# On Windows:
+venv\Scripts\activate
 pip install -r ../requirements/dev.txt
 uvicorn app.main:app --reload
 ```
@@ -105,13 +107,9 @@ NEXT_PUBLIC_USE_REAL_WS=false
 NEXT_PUBLIC_USE_REAL_AI=false
 ```
 
-### Backend Config (`backend/app/.env`)
-```env
-DATABASE_URL=postgresql+asyncpg://postgres:postgres_secure_pass@localhost:5432/hacktrack
-REDIS_URL=redis://localhost:6379/0
-OPENAI_API_KEY=sk-your-openai-api-key
-JWT_SECRET_KEY=ht_sec_hash_08f92b77e8a93e82d0291ba90e8c0e29b19e276a084c
-```
+### Backend Config
+
+Copy `.env.example` to `.env` and use local-only values. Do not commit `.env` or real API keys. Authentication uses `SECRET_KEY` (not `JWT_SECRET_KEY`), PostgreSQL, Redis, and the explicit auth-state settings. See [`docs/development/auth-local-setup.md`](docs/development/auth-local-setup.md) for local Redis mode, the guarded development memory mode, readiness checks, test services and administrator bootstrap.
 
 ---
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { ShieldAlert, Users, Award, TrendingUp, CheckCircle, XCircle, ChevronDown, RotateCw, ExternalLink, Filter } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { useState, useMemo } from "react";
 
 interface AlertItem {
@@ -10,7 +11,7 @@ interface AlertItem {
   timeLabel: string;
   title: string;
   description: string;
-  icon: any;
+  icon: LucideIcon;
   actions: string[];
   section: "Today" | "Yesterday";
 }

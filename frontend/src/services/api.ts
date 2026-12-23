@@ -1,91 +1,231 @@
 // ─────────────────────────────────────────────────────────────
 // HackTrack — Typed API Client
 // All backend communication goes through this module.
-// Gracefully falls back to mock data when backend is unavailable.
 // ─────────────────────────────────────────────────────────────
 
 import { config } from "@/constants/config";
 import type {
   ApiResponse,
   ApiError,
-  Event,
+  EventApiRecord,
+  EventListApiResponse,
+  MapResponse,
+  SavedEventApiRecord,
+  SavedEventListApiResponse,
+  RecommendationListApiResponse,
   Internship,
-  Recommendation,
   ChatMessage,
   ActivityItem,
   User,
 } from "@/types";
+import { useAppStore } from "@/store/useAppStore";
+
+// ─── Base URLs ────────────────────────────────────────────────────
+// Data API calls go through the same-origin BFF: /api/backend/[...path].
+// Auth endpoints call the backend directly so HttpOnly session cookies
+// are set by FastAPI on the backend domain.
+const BFF_BASE_URL = "/api/backend";
+const BACKEND_BASE_URL = config.api.baseUrl; // e.g. http://localhost:8000
 
 // ─── Core fetch wrapper ────────────────────────────────────────
 
-async function apiFetch<T>(
-  path: string,
-  options?: RequestInit
-): Promise<ApiResponse<T>> {
-  const url = `${config.api.baseUrl}${path}`;
+let csrfToken: string | null = null;
+let csrfRequest: Promise<string> | null = null;
 
+interface ErrorBody {
+  detail?: unknown;
+  errors?: Array<{ field?: string; message?: string }>;
+}
+
+function messageForError(status: number, body: ErrorBody): string {
+  const detail = typeof body.detail === "string" ? body.detail : null;
+  if (status === 401) return detail ?? "Authentication required.";
+  if (status === 403) return detail ?? "You do not have access to this resource.";
+  if (status === 409) return detail ?? "That change conflicts with existing data.";
+  if (status === 422) {
+    const first = body.errors?.[0]?.message;
+    return first ? `Invalid input: ${first}` : "Check your input and try again.";
+  }
+  if (status === 429) return detail ?? "Too many attempts. Try again later.";
+  if (status === 503) return detail ?? "The service is temporarily unavailable. Try again shortly.";
+  return detail ?? "Request failed.";
+}
+
+async function ensureCsrfToken(): Promise<string> {
+  if (csrfToken) return csrfToken;
+  if (!csrfRequest) {
+    csrfRequest = (async () => {
+      const response = await fetch(`${BACKEND_BASE_URL}/auth/csrf`, { credentials: "include", cache: "no-store" });
+      if (!response.ok) {
+        const body = (await response.json().catch(() => ({}))) as ErrorBody;
+        throw { message: messageForError(response.status, body), status: response.status } as ApiError;
+      }
+      csrfToken = ((await response.json()) as { csrf_token: string }).csrf_token;
+      return csrfToken;
+    })().finally(() => { csrfRequest = null; });
+  }
+  return csrfRequest;
+}
+
+async function timedFetch(url: string, requestOptions: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), config.api.timeout);
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), config.api.timeout);
-
-    const res = await fetch(url, {
-      headers: {
-        "Content-Type": "application/json",
-        ...options?.headers,
-      },
-      signal: controller.signal,
-      ...options,
-    });
-
+    return await fetch(url, { ...requestOptions, signal: controller.signal });
+  } finally {
     clearTimeout(timeoutId);
-
-    if (!res.ok) {
-      const errBody = await res.json().catch(() => ({}));
-      throw { message: errBody.detail ?? "Request failed", status: res.status } as ApiError;
-    }
-
-    return res.json() as Promise<ApiResponse<T>>;
-  } catch (err: unknown) {
-    const apiErr = err as ApiError;
-    throw apiErr;
   }
 }
 
-// ─── Auth token helper ────────────────────────────────────────
+async function apiRequest<T>(
+  path: string,
+  options?: RequestInit,
+  useBff: boolean = true
+): Promise<T> {
+  const url = `${useBff ? BFF_BASE_URL : BACKEND_BASE_URL}${path}`;
 
-let _authToken: string | null = null;
+  try {
+    const method = (options?.method ?? "GET").toUpperCase();
+    const headers = new Headers(options?.headers);
+    if (!headers.has("Content-Type") && options?.body) headers.set("Content-Type", "application/json");
+    if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) headers.set("X-CSRF-Token", await ensureCsrfToken());
+    const requestOptions: RequestInit = { ...options, headers, credentials: "include" };
+    let res = await timedFetch(url, requestOptions);
 
-export const setAuthToken = (token: string | null) => {
-  _authToken = token;
-};
+    let errBody: ErrorBody = {};
+    if (!res.ok) errBody = await res.json().catch(() => ({}));
+    if (res.status === 403 && errBody.detail === "CSRF validation failed") {
+      // A sibling tab may have rotated the shared CSRF cookie. Refresh the
+      // nonce and retry once with a fresh timeout.
+      csrfToken = null;
+      headers.set("X-CSRF-Token", await ensureCsrfToken());
+      res = await timedFetch(url, requestOptions);
+      errBody = res.ok ? {} : await res.json().catch(() => ({}));
+    }
 
-const authHeaders = (): Record<string, string> =>
-  _authToken ? { Authorization: `Bearer ${_authToken}` } : {};
+    if (!res.ok) {
+      if (res.status === 401) {
+        csrfToken = null;
+        csrfRequest = null;
+        useAppStore.getState().logout();
+      }
+      throw { message: messageForError(res.status, errBody), status: res.status } as ApiError;
+    }
+
+    if (res.status === 204) return undefined as T;
+    return res.json() as Promise<T>;
+  } catch (err: unknown) {
+    if (err && typeof err === "object" && "status" in err) throw err;
+    throw {
+      message: err instanceof Error && err.name === "AbortError"
+        ? "The request timed out. Try again."
+        : "The service could not be reached. Check your connection and try again.",
+      status: 0,
+    } satisfies ApiError;
+  }
+}
+
+async function apiFetch<T>(path: string, options?: RequestInit, useBff: boolean = true): Promise<ApiResponse<T>> {
+  return apiRequest<ApiResponse<T>>(path, options, useBff);
+}
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function requireEventId(id: string): string {
+  if (!UUID_PATTERN.test(id)) {
+    throw { message: "Invalid event identifier.", status: 0, code: "INVALID_EVENT_ID" } satisfies ApiError;
+  }
+  return encodeURIComponent(id);
+}
+
+// Session credentials are HttpOnly cookies; client code never reads or stores them.
 
 // ─── Events API ───────────────────────────────────────────────
 
 export const eventsApi = {
-  getAll: async (params?: {
+  list: async (params: {
     page?: number;
-    limit?: number;
+    page_size?: number;
+    search?: string;
     category?: string;
-  }): Promise<ApiResponse<Event[]>> => {
+    event_type?: string;
+    start_from?: string;
+    start_to?: string;
+    city?: string;
+    difficulty?: "beginner" | "intermediate" | "advanced" | "all_levels";
+    sort_by?: "start_date" | "created_at" | "published_at" | "registration_deadline" | "title";
+    sort_order?: "asc" | "desc";
+  }): Promise<EventListApiResponse> => {
     const qs = new URLSearchParams();
-    if (params?.page) qs.set("page", String(params.page));
-    if (params?.limit) qs.set("limit", String(params.limit));
-    if (params?.category) qs.set("category", params.category);
-    return apiFetch<Event[]>(`/events?${qs}`, { headers: authHeaders() });
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== "") qs.set(key, String(value));
+    }
+    return apiRequest<EventListApiResponse>(`/events?${qs}`);
   },
 
-  getById: async (id: string): Promise<ApiResponse<Event>> => {
-    return apiFetch<Event>(`/events/${id}`, { headers: authHeaders() });
+  getById: async (id: string): Promise<EventApiRecord> => {
+    return apiRequest<EventApiRecord>(`/events/${requireEventId(id)}`);
   },
 
-  save: async (id: string, status: string): Promise<ApiResponse<void>> => {
-    return apiFetch<void>(`/events/${id}/save`, {
+  map: async (params: {
+    west?: number;
+    south?: number;
+    east?: number;
+    north?: number;
+    search?: string;
+    category?: string;
+    event_type?: string;
+    start_from?: string;
+    start_to?: string;
+    city?: string;
+    difficulty?: "beginner" | "intermediate" | "advanced" | "all_levels";
+    limit?: number;
+  }): Promise<MapResponse> => {
+    const qs = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== "" && value !== null) {
+        qs.set(key, String(value));
+      }
+    }
+    return apiRequest<MapResponse>(`/events/map${qs.toString() ? `?${qs.toString()}` : ""}`);
+  },
+};
+
+// ─── Saved Events API ─────────────────────────────────────────
+
+export interface SavedEventListParams {
+  page?: number;
+  page_size?: number;
+  search?: string;
+  category?: string;
+  event_type?: string;
+  start_from?: string;
+  start_to?: string;
+  city?: string;
+  difficulty?: "beginner" | "intermediate" | "advanced" | "all_levels";
+}
+
+export const savedEventsApi = {
+  list: async (params: SavedEventListParams = {}): Promise<SavedEventListApiResponse> => {
+    const qs = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== "") qs.set(key, String(value));
+    }
+    const query = qs.toString();
+    return apiRequest<SavedEventListApiResponse>(
+      `/users/me/saved-events${query ? `?${query}` : ""}`,
+    );
+  },
+
+  save: async (id: string): Promise<SavedEventApiRecord> => {
+    return apiRequest<SavedEventApiRecord>(`/users/me/saved-events/${requireEventId(id)}`, {
       method: "POST",
-      body: JSON.stringify({ status }),
-      headers: authHeaders(),
+    });
+  },
+
+  remove: async (id: string): Promise<void> => {
+    return apiRequest<void>(`/users/me/saved-events/${requireEventId(id)}`, {
+      method: "DELETE",
     });
   },
 };
@@ -97,15 +237,31 @@ export const internshipsApi = {
     const qs = new URLSearchParams();
     if (params?.skills?.length) qs.set("skills", params.skills.join(","));
     if (params?.remote !== undefined) qs.set("remote", String(params.remote));
-    return apiFetch<Internship[]>(`/internships?${qs}`, { headers: authHeaders() });
+    return apiFetch<Internship[]>(`/internships?${qs}`);
   },
 };
 
 // ─── Recommendations API ──────────────────────────────────────
 
+export interface RecommendationListParams {
+  page?: number;
+  page_size?: number;
+  category?: string;
+  event_type?: string;
+  city?: string;
+  difficulty?: "beginner" | "intermediate" | "advanced" | "all_levels";
+}
+
 export const recommendationsApi = {
-  get: async (): Promise<ApiResponse<Recommendation[]>> => {
-    return apiFetch<Recommendation[]>("/recommendations", { headers: authHeaders() });
+  list: async (params: RecommendationListParams = {}): Promise<RecommendationListApiResponse> => {
+    const qs = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== "") qs.set(key, String(value));
+    }
+    const query = qs.toString();
+    return apiRequest<RecommendationListApiResponse>(
+      `/recommendations${query ? `?${query}` : ""}`,
+    );
   },
 };
 
@@ -113,7 +269,7 @@ export const recommendationsApi = {
 
 export const streamApi = {
   getRecent: async (): Promise<ApiResponse<ActivityItem[]>> => {
-    return apiFetch<ActivityItem[]>("/stream/recent", { headers: authHeaders() });
+    return apiFetch<ActivityItem[]>("/stream/recent");
   },
 };
 
@@ -124,41 +280,113 @@ export const chatApi = {
     return apiFetch<ChatMessage>("/api/chat", {
       method: "POST",
       body: JSON.stringify({ message, history: history.slice(-6) }),
-      headers: authHeaders(),
     });
   },
 };
 
 // ─── User API ─────────────────────────────────────────────────
 
+/** Backend self-service profile fields. PATCH accepts only these keys. */
+export interface ProfileUpdatePayload {
+  name?: string;
+  college?: string | null;
+  bio?: string | null;
+  skills?: string[];
+  avatar_url?: string | null;
+  city?: string | null;
+  github_url?: string | null;
+  linkedin_url?: string | null;
+}
+
+interface UserApiRecord {
+  id: string;
+  name: string;
+  email: string;
+  college?: string | null;
+  city?: string | null;
+  avatar_url?: string | null;
+  bio?: string | null;
+  github_url?: string | null;
+  linkedin_url?: string | null;
+  skills: string[];
+  talent_percentile?: number | null;
+  resume_score?: number | null;
+  role: "user" | "admin" | "super_admin";
+  created_at: string;
+}
+
+function normalizeUserRecord(record: UserApiRecord): User {
+  return {
+    id: record.id,
+    name: record.name,
+    email: record.email,
+    college: record.college ?? undefined,
+    city: record.city ?? undefined,
+    avatar: record.avatar_url ?? undefined,
+    bio: record.bio ?? undefined,
+    githubUrl: record.github_url ?? undefined,
+    linkedinUrl: record.linkedin_url ?? undefined,
+    skills: Array.isArray(record.skills) ? record.skills : [],
+    talentPercentile: record.talent_percentile ?? undefined,
+    resumeScore: record.resume_score ?? undefined,
+    role: record.role,
+    createdAt: record.created_at,
+  };
+}
+
 export const userApi = {
-  me: async (): Promise<ApiResponse<User>> => {
-    return apiFetch<User>("/users/me", { headers: authHeaders() });
+  me: async (): Promise<User> => {
+    return normalizeUserRecord(await apiRequest<UserApiRecord>("/users/me"));
   },
 
-  update: async (data: Partial<User>): Promise<ApiResponse<User>> => {
-    return apiFetch<User>("/users/me", {
+  update: async (data: ProfileUpdatePayload): Promise<User> => {
+    return normalizeUserRecord(await apiRequest<UserApiRecord>("/users/me", {
       method: "PATCH",
       body: JSON.stringify(data),
-      headers: authHeaders(),
-    });
+    }));
   },
 };
 
 // ─── Auth API ─────────────────────────────────────────────────
 
-export const authApi = {
-  login: async (email: string, password: string) => {
-    return apiFetch<{ access_token: string; user: User }>("/auth/login", {
-      method: "POST",
-      body: JSON.stringify({ email, password }),
-    });
-  },
+interface AuthPayload {
+  user: UserApiRecord;
+  csrf_token: string;
+}
 
-  register: async (name: string, email: string, password: string) => {
-    return apiFetch<{ access_token: string; user: User }>("/auth/register", {
-      method: "POST",
-      body: JSON.stringify({ name, email, password }),
-    });
+function normalizeAuthPayload(payload: AuthPayload): User {
+  csrfToken = payload.csrf_token;
+  return normalizeUserRecord(payload.user);
+}
+
+async function authRequest(path: string, options?: RequestInit): Promise<AuthPayload> {
+  const response = await apiFetch<AuthPayload>(path, options, false);
+  return response as unknown as AuthPayload;
+}
+
+let sessionRequest: Promise<User> | null = null;
+
+export const authApi = {
+  login: async (email: string, password: string) => normalizeAuthPayload(await authRequest("/auth/login", {
+    method: "POST", body: JSON.stringify({ email, password }),
+  })),
+  register: async (name: string, email: string, password: string) => normalizeAuthPayload(await authRequest("/auth/register", {
+    method: "POST", body: JSON.stringify({ name, email, password }),
+  })),
+  session: async () => {
+    if (!sessionRequest) {
+      sessionRequest = (async () => {
+        await ensureCsrfToken();
+        return normalizeAuthPayload(await authRequest("/auth/session"));
+      })().finally(() => { sessionRequest = null; });
+    }
+    return sessionRequest;
+  },
+  logout: async () => {
+    try {
+      await apiFetch<void>("/auth/logout", { method: "POST" }, false);
+    } finally {
+      csrfToken = null;
+    }
   },
 };
