@@ -5,6 +5,7 @@ version: "3.9"
 # Services: frontend (Next.js) | backend (FastAPI) | db (PostgreSQL) | redis | worker (Celery)
 # Usage:
 #   Development:  docker compose up --build
+#   Note: The Celery `worker` service is opt-in (`--profile worker`) and NOT yet implemented.
 #   Note: Production container deployment is maintained separately; no docker-compose.prod.yml exists in this repository.
 # ─────────────────────────────────────────────────────────────
 
@@ -22,7 +23,7 @@ services:
       POSTGRES_USER: hacktrack
       POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD from your local development environment file}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql
     ports:
       - "127.0.0.1:5432:5432"
     healthcheck:
@@ -81,8 +82,13 @@ services:
         condition: service_healthy
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
-  # ── Celery Worker (Background Tasks) ─────────────────────────
+  # ── Celery Worker (Optional — Not Yet Implemented) ──────────
+  # Opt-in under the "worker" profile because app.workers.celery_app does not
+  # exist yet (all files under backend/app/workers/ are currently empty stubs
+  # and no task producers exist). Default `docker compose up` skips this
+  # service to avoid a crash loop until a real Celery app and tasks are built.
   worker:
+    profiles: ["worker"]
     build:
       context: .
       dockerfile: backend/Dockerfile
