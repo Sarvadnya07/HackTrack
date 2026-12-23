@@ -12,7 +12,7 @@ RUN addgroup --system hacktrack && adduser --system --ingroup hacktrack hacktrac
 
 # Copy root-level base requirements (requires repository root as build context).
 COPY requirements/base.txt /tmp/requirements/base.txt
-RUN pip install --upgrade pip && pip install -r /tmp/requirements/base.txt && rm -rf /tmp/requirements
+RUN pip install -r /tmp/requirements/base.txt && rm -rf /tmp/requirements
 
 # Copy backend application source.
 COPY --chown=hacktrack:hacktrack backend/ /app/
