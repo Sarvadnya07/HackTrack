@@ -63,11 +63,13 @@ test.describe("MapLibre real-browser WebGL verification", () => {
     await page.mouse.up();
 
     // Verify switching to List view works (exposes unmapped/null-coordinate events).
-    await page.getByRole("button", { name: "List view" }).click();
+    // Use an exact accessible-name match so the toggle is not confused with the
+    // "Switch to List view" text button shown next to unmapped-coordinate notices.
+    await page.getByRole("button", { name: "List view", exact: true }).click();
     await expect(page.getByRole("heading", { name: "All Matching Events" })).toBeVisible();
 
     // Switch back to Map view.
-    await page.getByRole("button", { name: "Map view" }).click();
+    await page.getByRole("button", { name: "Map view", exact: true }).click();
     await expect(page.locator("canvas.maplibregl-canvas")).toBeVisible({ timeout: 15_000 });
 
     expect(pageErrors).toEqual([]);
