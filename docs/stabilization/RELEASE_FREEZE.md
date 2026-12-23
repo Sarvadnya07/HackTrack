@@ -4,11 +4,12 @@ Date: 2026-12-23
 Status: **PRODUCT SCOPE FROZEN — STABILIZATION RELEASE CANDIDATE**
 
 ## Repository Snapshot
-- Branch: `master`
-- HEAD: `ffe0febf84c8b458776598238c6cb10f36b782e6`
+- Branch: `master` (published at `eb272ec5d960c17ddd8373825d0345a6e6b24cc7`)
+- Repository: `https://github.com/Sarvadnya07/HackTrack`
 - Database head: `008_add_user_identities (head)`
 - Active authentication mode: `WORKOS_AUTH_MODE=legacy`
-- Working tree: Contains preserved pre-existing modified/untracked files plus stabilization fixes and `docs/stabilization/*.md`. **No commit, push, or deployment performed.**
+- Governance PR branch: `chore/repository-governance-ci` (CI, CodeQL, Dependency Review, Dependabot, `SECURITY.md`, `.env` untracked, `.github/workflows/` created).
+- License status: `LICENSE` file is empty (`NOASSERTION`); owner decision pending.
 
 ## Frozen Scope & Supported Modules
 - Landing & Marketing (`/`, `/join`)

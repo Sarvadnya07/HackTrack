@@ -42,15 +42,18 @@ HackTrack uses a decoupled, modular monorepo structure designed for horizontal s
 
 ```text
 HackTrack Monorepo
-├── frontend/                     # Next.js 15 UI Application (SaaS Portal)
-│   ├── src/app/                  # App Router Core Pages
+├── frontend/                     # Next.js 16 UI Application (React 19, TypeScript)
+│   ├── src/app/                  # App Router Core Pages & BFF proxy
 │   └── src/components/           # Modular Components & Portal Frames
-├── backend/                      # FastAPI Python Services Layer
-│   ├── app/core/                 # Settings configs & CORS
+├── backend/                      # FastAPI Python 3.12 Services Layer
+│   ├── app/core/                 # Settings configs, RBAC & CORS
 │   └── app/api/                  # Endpoint route handlers
+├── .github/workflows/            # GitHub Actions CI, CodeQL & Dependency Review
+├── docs/stabilization/           # Release freeze, audit, governance & runbooks
+├── requirements/                 # Pinned Python base, dev & prod requirements
 ├── scrapers/                     # Python event scrapers & parsers
 ├── recommender/                  # ML models & telemetry datasets
-└── infrastructure/               # Kubernetes, Docker, and Terraform configs
+└── infrastructure/               # Docker and deployment configs
 ```
 
 ---
@@ -74,20 +77,20 @@ To prevent visual overload and "feature soup," advanced platform capabilities ar
 ## ⚙️ Installation
 
 ### 1. Setup Frontend
-Ensure Node.js (v20+) is installed:
+Ensure Node.js (v22+) is installed:
 ```bash
 cd frontend
-npm install --legacy-peer-deps
+npm ci
 npm run dev
 ```
-*The simplified portal will be active at `http://localhost:3000`.*
+*The portal will be active at `http://localhost:3000`.*
 
 ### 2. Setup Backend (Development)
-Ensure Python 3.11+ is installed:
+Ensure Python 3.12+ is installed:
 ```bash
 cd backend
 python -m venv venv
-# On Linux: source venv/bin/activate  
+# On Linux: source venv/bin/activate
 # On Windows:
 venv\Scripts\activate
 pip install -r ../requirements/dev.txt
@@ -115,9 +118,9 @@ Copy `.env.example` to `.env` and use local-only values. Do not commit `.env` or
 
 ## 🚀 Performance & Security
 
-*   **Next.js Optimization**: Build compiles successfully with **26/26 static pages** fully optimized.
-*   **Hardware Acceleration**: Neon glassmorphism renders steadily at 60fps utilizing hardware-accelerated CSS filter matrices.
-*   **CORS Security**: Decoupled routes operate behind strict JWT authorization layers and verified origins restrictions.
+*   **Next.js Build**: Verified production build generates **28/28 routes** cleanly (`tsc --noEmit` 0 errors, `npm run lint` 0 errors / 129 warnings).
+*   **Authentication & Security**: Legacy HttpOnly session cookies with Redis-backed revocation/rate limiting, double-submit CSRF + Origin validation, and deny-by-default PostgreSQL RBAC (`WORKOS_AUTH_MODE=legacy`). WorkOS AuthKit integration remains deferred (see [`docs/stabilization/DEFERRED_WORK.md`](docs/stabilization/DEFERRED_WORK.md)).
+*   **License Status**: The `LICENSE` file is currently empty (`NOASSERTION`). Maintainer decision on license choice (MIT, Apache-2.0, or GPL-3.0) is pending.
 
 ---
 
