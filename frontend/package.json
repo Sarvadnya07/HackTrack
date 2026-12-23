@@ -29,7 +29,7 @@
     "@workos-inc/node": "12.6.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "framer-motion": "^12.40.0",
+    "framer-motion": "^15.0.3",
     "lucide-react": "^0.468.0",
     "maplibre-gl": "5.24.2",
     "next": "^16.5.3",
