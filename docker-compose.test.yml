@@ -23,7 +23,7 @@ services:
       retries: 20
 
   redis-test:
-    image: redis:7-alpine
+    image: redis:8-alpine
     container_name: hacktrack-auth-test-redis
     command: redis-server --save "" --appendonly no
     ports:
