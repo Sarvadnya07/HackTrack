@@ -23,7 +23,7 @@ services:
       POSTGRES_USER: hacktrack
       POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD from your local development environment file}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql
     ports:
       - "127.0.0.1:5432:5432"
     healthcheck:
