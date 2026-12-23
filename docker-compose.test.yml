@@ -6,7 +6,7 @@ name: hacktrack-auth-test
 
 services:
   postgres-test:
-    image: postgres:16-alpine
+    image: postgres:19-alpine
     container_name: hacktrack-auth-test-postgres
     environment:
       POSTGRES_DB: hacktrack_security_test
