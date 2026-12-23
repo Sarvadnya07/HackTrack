@@ -7,16 +7,17 @@ token or secret is used.
 from __future__ import annotations
 
 import asyncio
+import base64
+import hashlib
+import json
 import time
 from types import SimpleNamespace
 from uuid import uuid4
 
 import jwt
 import pytest
-from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
-from jwt.algorithms import RSAAlgorithm
 from starlette.requests import Request
 
 from app.api.routes.auth import verify_password
@@ -39,13 +40,80 @@ CLIENT_ID = "client_syntheticstagingtest"
 KID = "synthetic-key-1"
 
 
-def _rsa_keypair():
-    private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    public_jwk = RSAAlgorithm.to_jwk(private_key.public_key(), as_dict=True)
-    public_jwk["kid"] = KID
-    public_jwk["use"] = "sig"
-    public_jwk["alg"] = "RS256"
-    return private_key, {"keys": [public_jwk]}
+# Synthetic 2048-bit RSA test keys (not used anywhere outside these tests).
+_RSA_KEYS = [
+    {
+        "n": int(
+            "a7cc323aa621bd3b088d1a78124423ae1f4e9b4cd8c7b7335caa7cd1bd54973f"
+            "1ae1203c5db2c2e34804cb5460ffdd2f0ce7d6c907616601d002577266a79e13"
+            "669fc9b204468ed5a1104b07404db13b8974b9323109ff4fa9aa6e2d928c29d6"
+            "28ca45f2d36679df12357b4032d59520635a0eb3c5c680b4257495fd072b2c19"
+            "0c051cfc168527e29b9ab753b6ba64eee5b239858b8e365a66c3c817a579def8"
+            "dffbc26cdd3ec37f018128478c2441d09e9b69db8796d9c404f84092d1507abc"
+            "443518579914eebfa416a3df65977d67ec104360cfcdeb8f3300805c6d306e1d"
+            "994580ec7d147b568dd1cd90b29fdbea1346ad46f1f727490e9d8978e078b575",
+            16,
+        ),
+        "e": 65537,
+        "d": int(
+            "4307036d801d6c1c9fbed5baeef8ff13b7f7cb7b7800d742921a9c3fa014a1521"
+            "8e7a2dbda45e529ab041740be7a969d0bd7b4699b2421fe495c161861bf451ad4"
+            "dcb15205f935674aae5a7a2c0a9ce87e70fce57ac7569038e3169de7b34ba6fb"
+            "a64928c59f62c163e1af3926d5407bae9433d94600943ae1d75f6eb2a561387e"
+            "8998ba067194f316cee389b99d029e03a869abf1a7d3ddd81055930a28af1fa0"
+            "bdf9d8034ab015f20fc68150edf1e3de11779f2324a824d26a51e6cd514d5207"
+            "c27c76e8448b95d763a2a9fcf503c58ab09c85405981692c4069b2e505ef0453"
+            "94ed32b3427379434928c968657b71414a17cd51bdb0bc606334b1b3f026c5",
+            16,
+        ),
+    },
+    {
+        "n": int(
+            "c1a0206bdf79c475b8fb3b736a71a12968cb13982ad708583f0febf63494a54d"
+            "a0d955a70ab4e303f058e503a136dc44a65317a61c5329c8f9a8e535b13a7650"
+            "43f98aeb5938213cb2350685c2c0f3ed30392d86ce596fe25b8f96d755d275b7"
+            "985b796c43a19cc9e40e7af01358de30a91b19668fa0657cda4c980ed1cb1633"
+            "692eb67985a96f3ff02a8b123db9b6685a7d4ae9278f346a1c467bae73dc52c0"
+            "573b51f4b1ac4a5d4b06b72938c3d2398f60c8a2e225e394f4c0f80b421de750"
+            "fa1c8116943f5a25d00715a5c5797353d042b876eb9af238053c4646697044a4"
+            "2532d1ed48f364039e384bbe3e67e5d951ac77aac18fb390c8ac075c41947171",
+            16,
+        ),
+        "e": 65537,
+        "d": int(
+            "33fa4159d3f703373afe2e5a7053aa98cc29dfcbb48c5f101975b3b9372a4429"
+            "cfa928261c68ac9c6d13dffe96737cb3ed16573ddf52afdfe4ad6342839e170e"
+            "bb00ad3b3a8b27d8fc59e1b35cb1a189a5ad63bc517e8edb6c0ae2ca519e9abd"
+            "3b682af35640772f774a2fd46ccd297054a512af8694df49a1ec77d15a9e330a"
+            "079663776c77cb1a7fec4f9db537fe947b74cc7c4dc5eb5a976644d9acae0ffe"
+            "30d23e1d8ebd78c0bb9731a64796487b5c957a40272ccc3f26de52ce42cf35cb"
+            "80123eca1d84f84f603f6085ca0cf569aad39a239f9c8c3f3485a30494ed4feb"
+            "e64904cd404b6a0c913411cd08febb6240b1dd85b3bf3b3e81c8ba8e01d41ec5",
+            16,
+        ),
+    },
+]
+
+
+def _b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _int_to_b64url(value: int) -> str:
+    return _b64url(value.to_bytes((value.bit_length() + 7) // 8, "big"))
+
+
+def _rsa_keypair(index=0, kid=KID):
+    key = {**_RSA_KEYS[index], "kid": kid}
+    public_jwk = {
+        "kty": "RSA",
+        "use": "sig",
+        "alg": "RS256",
+        "kid": kid,
+        "n": _int_to_b64url(key["n"]),
+        "e": _int_to_b64url(key["e"]),
+    }
+    return key, {"keys": [public_jwk]}
 
 
 class FakeResponse:
@@ -103,9 +171,21 @@ def _claims(**overrides):
     return payload
 
 
-def _sign(private_key, claims, *, kid=KID, algorithm="RS256"):
-    headers = {"kid": kid} if kid else {}
-    return jwt.encode(claims, private_key, algorithm=algorithm, headers=headers)
+def _sign(key, claims, *, kid=KID, algorithm="RS256"):
+    assert algorithm == "RS256"
+    headers = {"alg": "RS256", "typ": "JWT"}
+    if kid:
+        headers["kid"] = kid
+    header_segment = _b64url(json.dumps(headers, separators=(",", ":")).encode("utf-8"))
+    payload_segment = _b64url(json.dumps(claims, separators=(",", ":")).encode("utf-8"))
+    signing_input = f"{header_segment}.{payload_segment}".encode("ascii")
+    digest = hashlib.sha256(signing_input).digest()
+    prefix = bytes.fromhex("3031300d060960864801650304020105000420")
+    key_size = (key["n"].bit_length() + 7) // 8
+    digest_info = prefix + digest
+    encoded = b"\x00\x01" + b"\xff" * (key_size - len(digest_info) - 3) + b"\x00" + digest_info
+    signature = pow(int.from_bytes(encoded, "big"), key["d"], key["n"]).to_bytes(key_size, "big")
+    return f"{header_segment}.{payload_segment}.{_b64url(signature)}"
 
 
 def _service(private_key, jwks, responses=None):
@@ -146,7 +226,7 @@ def test_valid_token_with_matching_audience_is_accepted():
         ({"client_id": "client_wrong"}, "workos_wrong_client_id"),
         ({"aud": "client_wrong"}, "workos_wrong_client_id"),
         ({"exp": int(time.time()) - 600}, "workos_token_expired"),
-        ({"client_id": None}, "workos_invalid_token"),
+        ({"client_id": None}, "workos_wrong_client_id"),
     ],
 )
 def test_invalid_claims_are_rejected(overrides, expected_code):
@@ -172,10 +252,8 @@ def test_tampered_token_is_rejected():
 
 def test_unknown_kid_refreshes_jwks_once():
     private_key, jwks = _rsa_keypair()
-    rotated_key, rotated_jwks = _rsa_keypair()
-    rotated_jwk = rotated_jwks["keys"][0]
-    rotated_jwk["kid"] = "rotated-key-2"
-    service, client = _service(private_key, jwks, responses=[jwks, {"keys": [rotated_jwk]}])
+    rotated_key, rotated_jwks = _rsa_keypair(index=1, kid="rotated-key-2")
+    service, client = _service(private_key, jwks, responses=[jwks, rotated_jwks])
     token = _sign(rotated_key, _claims(), kid="rotated-key-2")
     identity = asyncio.run(service.verify_access_token(token))
     assert identity.subject == "user_01SYNTHETIC"
@@ -202,15 +280,17 @@ def test_jwks_unavailable_fails_closed():
 def test_unsupported_algorithm_and_missing_kid_are_rejected():
     private_key, jwks = _rsa_keypair()
     service, _ = _service(private_key, jwks)
-    none_token = jwt.encode(_claims(), key=None, algorithm="none") if False else None
+    none_header = _b64url(json.dumps({"alg": "none", "kid": KID}, separators=(",", ":")).encode("utf-8"))
+    none_payload = _b64url(json.dumps(_claims(), separators=(",", ":")).encode("utf-8"))
+    none_token = f"{none_header}.{none_payload}."
     hs_token = jwt.encode(_claims(), key="shared-secret-value", algorithm="HS256", headers={"kid": KID})
-    with pytest.raises(WorkOSVerificationError) as hs_error:
-        asyncio.run(service.verify_access_token(hs_token))
-    assert hs_error.value.code == "workos_unsupported_algorithm"
+    for bad_token in (hs_token, none_token):
+        with pytest.raises(WorkOSVerificationError) as alg_error:
+            asyncio.run(service.verify_access_token(bad_token))
+        assert alg_error.value.code == "workos_unsupported_algorithm"
     with pytest.raises(WorkOSVerificationError) as kid_error:
         asyncio.run(service.verify_access_token(_sign(private_key, _claims(), kid=None)))
     assert kid_error.value.code == "workos_missing_kid"
-    assert none_token is None
 
 
 def test_trusted_profile_prefers_management_api_when_configured():

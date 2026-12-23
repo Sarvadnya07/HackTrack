@@ -4,6 +4,11 @@ Independently validates WorkOS-issued access tokens against trusted WorkOS
 JWKS.  Never trusts issuer, audience, or subject claims from an unverified
 JWT.  Fails closed when keys cannot be verified.
 
+RSA signatures (RS256/RS384/RS512) are verified with pure-Python RSA
+PKCS#1 v1.5 math so production verification does not require an extra
+cryptography dependency.  EC signatures use PyJWT when the optional
+cryptography package is available.
+
 The service supports keyless AuthKit: validation relies on WorkOS-issued
 cryptographic signatures only, never on a browser-supplied secret or the
 encrypted AuthKit session cookie.
@@ -11,6 +16,10 @@ encrypted AuthKit session cookie.
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
+import json
 import time
 from dataclasses import dataclass
 from typing import Optional
@@ -22,7 +31,13 @@ from jwt import PyJWTError
 from app.config import settings
 from app.logging_config import log_dependency_failure, log_event
 
-_SUPPORTED_ALGORITHMS = {"RS256", "RS384", "RS512", "ES256", "ES384", "ES512"}
+_RSA_ALGORITHMS = {
+    "RS256": (hashlib.sha256, bytes.fromhex("3031300d060960864801650304020105000420")),
+    "RS384": (hashlib.sha384, bytes.fromhex("3041300d060960864801650304020205000430")),
+    "RS512": (hashlib.sha512, bytes.fromhex("3051300d060960864801650304020305000440")),
+}
+_EC_ALGORITHMS = {"ES256", "ES384", "ES512"}
+_SUPPORTED_ALGORITHMS = set(_RSA_ALGORITHMS) | _EC_ALGORITHMS
 _CLOCK_LEEWAY_SECONDS = 30
 
 
@@ -60,6 +75,40 @@ class WorkOSVerificationError(Exception):
         self.code = code
 
 
+def _b64url_decode(segment: str) -> bytes:
+    padded = segment + "=" * (-len(segment) % 4)
+    return base64.urlsafe_b64decode(padded.encode("ascii"))
+
+
+def _jwk_to_rsa_numbers(jwk: dict) -> tuple[int, int]:
+    try:
+        n = int.from_bytes(_b64url_decode(str(jwk["n"])), "big")
+        e = int.from_bytes(_b64url_decode(str(jwk["e"])), "big")
+    except Exception:  # noqa: BLE001 - malformed JWK
+        raise WorkOSVerificationError("Invalid RSA signing key", code="workos_invalid_jwk") from None
+    if n <= 0 or e <= 0:
+        raise WorkOSVerificationError("Invalid RSA signing key", code="workos_invalid_jwk")
+    return n, e
+
+
+def _verify_rsa_pkcs1v15(alg: str, signing_input: bytes, signature: bytes, jwk: dict) -> bool:
+    hash_fn, prefix = _RSA_ALGORITHMS[alg]
+    n, e = _jwk_to_rsa_numbers(jwk)
+    key_size = (n.bit_length() + 7) // 8
+    if len(signature) != key_size:
+        return False
+    signature_int = int.from_bytes(signature, "big")
+    if signature_int >= n:
+        return False
+    encoded = pow(signature_int, e, n).to_bytes(key_size, "big")
+    digest_info = prefix + hash_fn(signing_input).digest()
+    if key_size < len(digest_info) + 11:
+        return False
+    padding_len = key_size - len(digest_info) - 3
+    expected = b"\x00\x01" + b"\xff" * padding_len + b"\x00" + digest_info
+    return hmac.compare_digest(encoded, expected)
+
+
 class WorkOSTokenService:
     """Verifies WorkOS AuthKit access tokens against trusted WorkOS JWKS."""
 
@@ -93,7 +142,7 @@ class WorkOSTokenService:
     async def close(self) -> None:
         if self._http is not None:
             await self._http.aclose()
-            self._http = None
+        self._http = None
 
     # ── JWKS retrieval ───────────────────────────────────────
 
@@ -192,7 +241,7 @@ class WorkOSTokenService:
 
         try:
             unverified_header = jwt.get_unverified_header(token)
-        except PyJWTError as error:
+        except PyJWTError:
             raise WorkOSVerificationError(
                 "Unable to read token header",
                 code="workos_invalid_header",
@@ -228,12 +277,54 @@ class WorkOSTokenService:
                 code="workos_key_lookup_failed",
             ) from None
 
-        public_key = self._jwk_to_public_key(signing_key)
+        parts = token.split(".")
+        if len(parts) != 3:
+            raise WorkOSVerificationError("Token is malformed", code="workos_invalid_token")
+        header_segment, payload_segment, signature_segment = parts
 
+        if alg in _RSA_ALGORITHMS:
+            if signing_key.get("kty") != "RSA":
+                raise WorkOSVerificationError(
+                    "Signing key type does not match the token algorithm",
+                    code="workos_invalid_token",
+                )
+            try:
+                signature = _b64url_decode(signature_segment)
+            except Exception:  # noqa: BLE001
+                raise WorkOSVerificationError("Token signature is invalid", code="workos_invalid_token") from None
+            signing_input = f"{header_segment}.{payload_segment}".encode("ascii")
+            if not _verify_rsa_pkcs1v15(alg, signing_input, signature, signing_key):
+                raise WorkOSVerificationError("Token signature is invalid", code="workos_invalid_token")
+            try:
+                payload = json.loads(_b64url_decode(payload_segment))
+            except Exception:  # noqa: BLE001
+                raise WorkOSVerificationError("Token payload is malformed", code="workos_invalid_token") from None
+            if not isinstance(payload, dict):
+                raise WorkOSVerificationError("Token payload is malformed", code="workos_invalid_token")
+        else:
+            payload = self._decode_ec_token(token, signing_key, alg)
+
+        identity = self._build_verified_identity(payload)
+
+        log_event(
+            "WorkOS access token verified",
+            operation="workos.token.verify",
+            outcome="ok",
+            level=20,
+        )
+        return identity
+
+    def _decode_ec_token(self, token: str, signing_key: dict, alg: str) -> dict:
         try:
-            # WorkOS AuthKit access tokens bind to the application through the
-            # ``client_id`` claim and do not include ``aud`` by default. Signature,
-            # issuer, expiry and client-binding checks are still enforced below.
+            public_key = self._jwk_to_public_key(signing_key)
+        except WorkOSVerificationError:
+            raise
+        except Exception:  # noqa: BLE001 - optional cryptography dependency
+            raise WorkOSVerificationError(
+                "Unable to load the WorkOS signing key",
+                code="workos_key_lookup_failed",
+            ) from None
+        try:
             payload = jwt.decode(
                 token,
                 public_key,
@@ -241,35 +332,54 @@ class WorkOSTokenService:
                 issuer=self._issuer,
                 options={
                     "verify_signature": True,
-                    "verify_exp": True,
-                    "verify_nbf": True,
-                    "verify_iat": True,
+                    "verify_exp": False,
+                    "verify_nbf": False,
+                    "verify_iat": False,
                     "verify_iss": True,
                     "verify_aud": False,
-                    "require": ["exp", "iat", "iss", "sub", "client_id"],
                 },
                 leeway=self._tolerance,
             )
-        except jwt.ExpiredSignatureError as error:
-            raise WorkOSVerificationError(
-                "Token has expired",
-                code="workos_token_expired",
-            ) from None
-        except jwt.InvalidIssuerError as error:
+        except jwt.InvalidIssuerError:
             raise WorkOSVerificationError(
                 "Token issuer does not match the trusted WorkOS environment",
                 code="workos_wrong_issuer",
             ) from None
-        except jwt.InvalidAudienceError as error:
+        except PyJWTError:
+            raise WorkOSVerificationError("Token signature is invalid", code="workos_invalid_token") from None
+        if not isinstance(payload, dict):
+            raise WorkOSVerificationError("Token payload is malformed", code="workos_invalid_token")
+        return payload
+
+    def _build_verified_identity(self, payload: dict) -> VerifiedWorkOSIdentity:
+        now = time.time()
+        raw_exp = payload.get("exp")
+        raw_iat = payload.get("iat")
+        if (
+            isinstance(raw_exp, bool)
+            or not isinstance(raw_exp, (int, float))
+            or isinstance(raw_iat, bool)
+            or not isinstance(raw_iat, (int, float))
+        ):
+            raise WorkOSVerificationError("Token is missing required claims", code="workos_invalid_token")
+
+        if now - self._tolerance >= raw_exp:
+            raise WorkOSVerificationError("Token has expired", code="workos_token_expired")
+        if raw_iat > now + self._tolerance:
+            raise WorkOSVerificationError("Token issue time is in the future", code="workos_invalid_token")
+        raw_nbf = payload.get("nbf")
+        if raw_nbf is not None:
+            if isinstance(raw_nbf, bool) or not isinstance(raw_nbf, (int, float)):
+                raise WorkOSVerificationError("Token not-before claim is invalid", code="workos_invalid_token")
+            if now + self._tolerance < raw_nbf:
+                raise WorkOSVerificationError("Token is not active yet", code="workos_invalid_token")
+
+        issuer = payload.get("iss")
+        if issuer != self._issuer:
             raise WorkOSVerificationError(
-                "Token audience does not match the configured application",
-                code="workos_wrong_client_id",
-            ) from None
-        except PyJWTError as error:
-            raise WorkOSVerificationError(
-                f"Token verification failed: {type(error).__name__}",
-                code="workos_invalid_token",
-            ) from None
+                "Token issuer does not match the trusted WorkOS environment",
+                code="workos_wrong_issuer",
+            )
 
         sub = payload.get("sub")
         if not isinstance(sub, str) or not sub.strip():
@@ -277,16 +387,6 @@ class WorkOSTokenService:
                 "Token is missing a subject claim",
                 code="workos_missing_subject",
             )
-
-        issued_at = int(payload.get("iat", 0))
-        expires_at = int(payload.get("exp", 0))
-        session_id = payload.get("sid")
-        authenticated_at = payload.get("auth_time")
-        if authenticated_at is not None:
-            authenticated_at = int(authenticated_at)
-
-        raw_scopes = payload.get("scope", "")
-        scopes = frozenset(str(raw_scopes).split()) if raw_scopes else frozenset()
 
         token_client_id = payload.get("client_id")
         if not isinstance(token_client_id, str) or token_client_id != self._client_id:
@@ -308,22 +408,23 @@ class WorkOSTokenService:
         first_name = payload.get("first_name")
         last_name = payload.get("last_name")
         full_name = payload.get("name")
-
-        log_event(
-            "WorkOS access token verified",
-            operation="workos.token.verify",
-            outcome="ok",
-            level=20,
-        )
+        session_id = payload.get("sid")
+        authenticated_at = payload.get("auth_time")
+        if authenticated_at is not None and (
+            isinstance(authenticated_at, bool) or not isinstance(authenticated_at, (int, float))
+        ):
+            raise WorkOSVerificationError("Token authentication time is invalid", code="workos_invalid_token")
+        raw_scopes = payload.get("scope", "")
+        scopes = frozenset(str(raw_scopes).split()) if raw_scopes else frozenset()
 
         return VerifiedWorkOSIdentity(
             subject=sub.strip(),
             issuer=self._issuer,
             client_id=self._client_id,
             session_id=session_id if isinstance(session_id, str) else None,
-            issued_at=issued_at,
-            expires_at=expires_at,
-            authenticated_at=authenticated_at,
+            issued_at=int(raw_iat),
+            expires_at=int(raw_exp),
+            authenticated_at=int(authenticated_at) if authenticated_at is not None else None,
             scopes=scopes,
             email=email.strip() if isinstance(email, str) and email.strip() else None,
             email_verified=email_verified,
@@ -335,8 +436,6 @@ class WorkOSTokenService:
     @staticmethod
     def _jwk_to_public_key(jwk: dict):
         kty = jwk.get("kty")
-        if kty == "RSA":
-            return jwt.algorithms.RSAAlgorithm.from_jwk(jwk)
         if kty in {"EC", "OKP"}:
             from jwt.algorithms import ECAlgorithm
 
