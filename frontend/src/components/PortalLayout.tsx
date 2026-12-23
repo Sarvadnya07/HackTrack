@@ -2,10 +2,13 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { authApi } from "@/services/api";
+import { useQueryClient } from "@tanstack/react-query";
 import { useAppStore } from "@/store/useAppStore";
+import { signOutEverywhere } from "@/app/auth/workos/actions";
+
+type SignOutResult = { ok: boolean; message?: string } | null;
 import { 
   Map, 
   Bell, 
@@ -83,21 +86,23 @@ export default function PortalLayout({ children }: PortalLayoutProps) {
   const router = useRouter();
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<"calendar" | "extension">("calendar");
-  const [signOutFailed, setSignOutFailed] = useState(false);
+  const queryClient = useQueryClient();
+  const [signOutResult, signOutAction, signOutPending] = useActionState<SignOutResult, FormData>(
+    signOutEverywhere,
+    null,
+  );
   const currentUser = useAppStore((state) => state.user);
   const isAdmin = currentUser?.role === "admin" || currentUser?.role === "super_admin";
   const avatarUrl = safeAvatarUrl(currentUser?.avatar);
 
-  const handleSignOut = async () => {
-    setSignOutFailed(false);
-    try {
-      await authApi.logout();
+  useEffect(() => {
+    if (signOutResult?.ok) {
+      queryClient.clear();
       useAppStore.getState().logout();
-      router.push("/join");
-    } catch {
-      setSignOutFailed(true);
+      router.replace("/join");
+      router.refresh();
     }
-  };
+  }, [signOutResult, queryClient, router]);
 
   const topLinks = [
     { href: "/dashboard", label: "Saved Events", icon: Bookmark },
@@ -253,14 +258,21 @@ export default function PortalLayout({ children }: PortalLayoutProps) {
                   Admin Console
                 </Link>
               )}
-              <button
-                type="button"
-                onClick={handleSignOut}
-                className="flex items-center gap-2.5 px-3 py-1.5 text-[10px] font-semibold hover:text-brand-pink transition-colors"
-              >
-                <LogOut className="h-3.5 w-3.5 text-slate-500" />
-                {signOutFailed ? "Sign out unavailable — retry" : "Sign Out"}
-              </button>
+              <form action={signOutAction}>
+                <button
+                  type="submit"
+                  disabled={signOutPending}
+                  className="flex items-center gap-2.5 px-3 py-1.5 text-[10px] font-semibold hover:text-brand-pink transition-colors disabled:opacity-60"
+                >
+                  <LogOut className="h-3.5 w-3.5 text-slate-500" />
+                  {signOutPending ? "Signing out..." : "Sign Out"}
+                </button>
+              </form>
+              {signOutResult?.ok === false && (
+                <p role="alert" className="px-3 text-[10px] leading-relaxed text-amber-300">
+                  {signOutResult.message ?? "Sign out is temporarily unavailable. Try again."}
+                </p>
+              )}
             </div>
 
           </div>

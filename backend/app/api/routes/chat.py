@@ -10,7 +10,7 @@ import uuid
 from datetime import datetime
 
 from app.config import settings
-from app.dependencies import OptionalUserIdDep
+from app.dependencies import OptionalAuthenticatedUserDep
 
 router = APIRouter(prefix="/api", tags=["ai-chat"])
 
@@ -105,7 +105,7 @@ def _build_mock_response(message: str) -> ChatResponseMessage:
 @router.post("/chat", response_model=ChatResponseMessage)
 async def chat(
     body: ChatRequest,
-    user_id: OptionalUserIdDep,
+    user: OptionalAuthenticatedUserDep,
 ) -> ChatResponseMessage:
     """
     AI Career Coach chat endpoint.

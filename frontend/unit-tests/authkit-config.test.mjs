@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import configCore from "../src/lib/auth/workos-config-core.js";
 
-const { STAGING_CALLBACK_URI, evaluateWorkosConfiguration } = configCore;
+const { STAGING_CALLBACK_URI, evaluateWorkosConfiguration, sanitizeReturnTo } = configCore;
 
 const validEnvironment = {
   WORKOS_AUTH_ENABLED: "true",
@@ -74,5 +74,27 @@ describe("WorkOS AuthKit configuration", () => {
     });
     assert.equal(result.enabled, false);
     assert.equal(result.ready, false);
+  });
+});
+
+describe("WorkOS returnTo validation", () => {
+  it("accepts safe relative paths with query strings", () => {
+    assert.equal(sanitizeReturnTo("/profile"), "/profile");
+    assert.equal(sanitizeReturnTo("/map?city=Pune#results"), "/map?city=Pune#results");
+  });
+
+  it("rejects absolute, protocol-relative and backslash paths", () => {
+    for (const value of [
+      "https://attacker.invalid",
+      "//attacker.invalid/path",
+      "/\\attacker.invalid",
+      "javascript:alert(1)",
+      "profile",
+      "",
+      null,
+      "/ok\r\nSet-Cookie: x=1",
+    ]) {
+      assert.equal(sanitizeReturnTo(value), null);
+    }
   });
 });

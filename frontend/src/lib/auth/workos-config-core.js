@@ -52,4 +52,19 @@ function evaluateWorkosConfiguration(environment) {
   };
 }
 
-module.exports = { STAGING_CALLBACK_URI, evaluateWorkosConfiguration };
+function sanitizeReturnTo(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//")) return null;
+  if (/[\\\r\n\0]/.test(trimmed)) return null;
+  try {
+    const parsed = new URL(trimmed, "https://hacktrack.invalid");
+    if (parsed.origin !== "https://hacktrack.invalid") return null;
+    if (!parsed.pathname.startsWith("/")) return null;
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return null;
+  }
+}
+
+module.exports = { STAGING_CALLBACK_URI, evaluateWorkosConfiguration, sanitizeReturnTo };

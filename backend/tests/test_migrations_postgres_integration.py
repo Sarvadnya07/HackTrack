@@ -56,12 +56,15 @@ def test_fresh_upgrade_creates_event_schema_at_head(monkeypatch):
     tables = {row["tablename"] for row in execute(
         "SELECT tablename FROM pg_tables WHERE schemaname='public'"
     )}
-    assert {"users", "events", "user_saved_events", "admin_audit_logs", "alembic_version"} <= tables
-    assert execute("SELECT version_num FROM alembic_version")[0]["version_num"] == "008_add_user_identities"
+    assert {"users", "events", "user_saved_events", "admin_audit_logs", "user_identities", "workos_linking_intents", "alembic_version"} <= tables
+    assert execute("SELECT version_num FROM alembic_version")[0]["version_num"] == "009_workos_auth_integration"
     user_columns = {row["column_name"] for row in execute(
         "SELECT column_name FROM information_schema.columns WHERE table_name='users'"
     )}
     assert {"college", "city", "avatar_url", "bio", "github_url", "linkedin_url", "skills"} <= user_columns
+    assert execute(
+        "SELECT is_nullable FROM information_schema.columns WHERE table_name='users' AND column_name='hashed_password'"
+    )[0]["is_nullable"] == "YES"
     columns = {row["column_name"] for row in execute(
         "SELECT column_name FROM information_schema.columns WHERE table_name='events'"
     )}
@@ -204,7 +207,7 @@ def test_event_migration_preserves_legacy_records_and_round_trips(monkeypatch):
     indexes = {row["indexname"] for row in execute("SELECT indexname FROM pg_indexes WHERE tablename='events'")}
     assert {"ix_events_lifecycle_status", "ix_events_start_date", "ix_events_registration_deadline",
             "ix_events_city", "ix_events_published_at"} <= indexes
-    assert execute("SELECT version_num FROM alembic_version")[0]["version_num"] == "008_add_user_identities"
+    assert execute("SELECT version_num FROM alembic_version")[0]["version_num"] == "009_workos_auth_integration"
 
     command.downgrade(alembic_config(), "003_admin_audit")
     old_rows = execute("SELECT title, status, location, start_date, end_date FROM events ORDER BY id")
@@ -235,7 +238,7 @@ def test_event_migration_preserves_legacy_records_and_round_trips(monkeypatch):
         ("published", "published", None, None),
         ("cancelled", "cancelled", None, None),
     ]
-    assert execute("SELECT version_num FROM alembic_version")[0]["version_num"] == "008_add_user_identities"
+    assert execute("SELECT version_num FROM alembic_version")[0]["version_num"] == "009_workos_auth_integration"
     command.downgrade(alembic_config(), "base")
     reset_schema()
 
@@ -256,7 +259,7 @@ def test_profile_migration_preserves_existing_users_events_and_round_trips(monke
     command.upgrade(alembic_config(), "004_event_foundation")
     command.upgrade(alembic_config(), "head")
 
-    assert execute("SELECT version_num FROM alembic_version")[0]["version_num"] == "008_add_user_identities"
+    assert execute("SELECT version_num FROM alembic_version")[0]["version_num"] == "009_workos_auth_integration"
     user = execute(
         "SELECT name, email, role, college, bio, skills, city, github_url, linkedin_url FROM users "
         "WHERE email='legacy-profile@example.test'"
@@ -286,7 +289,7 @@ def test_profile_migration_preserves_existing_users_events_and_round_trips(monke
     assert execute("SELECT version_num FROM alembic_version")[0]["version_num"] == "004_event_foundation"
 
     command.upgrade(alembic_config(), "head")
-    assert execute("SELECT version_num FROM alembic_version")[0]["version_num"] == "008_add_user_identities"
+    assert execute("SELECT version_num FROM alembic_version")[0]["version_num"] == "009_workos_auth_integration"
     restored = execute(
         "SELECT city, github_url, linkedin_url FROM users WHERE email='legacy-profile@example.test'"
     )[0]

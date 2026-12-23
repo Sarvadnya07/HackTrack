@@ -17,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.core.exceptions import is_database_unavailable
 from app.database.session import AsyncSessionLocal
 from app.logging_config import log_dependency_failure
 from app.models.user import User
@@ -80,6 +81,7 @@ class LegacySession:
     user_id: str
     token_id: str
     exp: int
+    issued_at: int = 0
 
 
 async def _decode_session(request: Request) -> LegacySession | None:
@@ -91,6 +93,7 @@ async def _decode_session(request: Request) -> LegacySession | None:
         user_id = payload.get("sub")
         token_id = payload.get("jti")
         raw_exp = payload.get("exp")
+        raw_iat = payload.get("iat")
         if (
             not isinstance(user_id, str)
             or not user_id
@@ -100,6 +103,7 @@ async def _decode_session(request: Request) -> LegacySession | None:
             or not isinstance(raw_exp, (int, float))
         ):
             return None
+        issued_at = int(raw_iat) if isinstance(raw_iat, (int, float)) and not isinstance(raw_iat, bool) else 0
     except jwt.PyJWTError:
         return None
 
@@ -125,7 +129,7 @@ async def _decode_session(request: Request) -> LegacySession | None:
             method=request.method,
         )
         raise _unavailable() from None
-    return LegacySession(user_id=user_id, token_id=token_id, exp=int(raw_exp))
+    return LegacySession(user_id=user_id, token_id=token_id, exp=int(raw_exp), issued_at=issued_at)
 
 
 async def _active_user_id(user_id: str, db: AsyncSession) -> str | None:
@@ -341,6 +345,8 @@ async def get_current_authenticated_user(
         result = await db.execute(select(User).where(User.id == user_uuid))
         user = result.scalar_one_or_none()
     except Exception as error:  # noqa: BLE001 - dependency boundary
+        if not is_database_unavailable(error):
+            raise
         try:
             await db.rollback()
         except Exception:  # noqa: BLE001
@@ -359,7 +365,59 @@ async def get_current_authenticated_user(
     return user
 
 
+async def get_optional_authenticated_user(
+    request: Request,
+    db: DbDep,
+    workos: WorkOSIdentity | None = Depends(get_current_workos_identity),
+    legacy: LegacySession | None = Depends(get_current_legacy_session_optional),
+) -> User | None:
+    """Optional combined authentication for routes that also serve anonymous users.
+
+    An invalid supplied bearer token still fails authentication; it never falls
+    back silently to a legacy cookie.  A missing or inactive user resolves to None.
+    """
+    mode = settings.workos_mode
+    if mode == "workos":
+        user_id = workos.user_id if workos is not None else None
+    elif mode == "legacy":
+        user_id = legacy.user_id if legacy is not None else None
+    else:  # parallel
+        if workos is not None:
+            user_id = workos.user_id
+        elif legacy is not None:
+            user_id = legacy.user_id
+        else:
+            user_id = None
+    if not user_id:
+        return None
+    try:
+        user_uuid = UUID(user_id)
+    except ValueError:
+        return None
+    try:
+        result = await db.execute(select(User).where(User.id == user_uuid))
+        user = result.scalar_one_or_none()
+    except Exception as error:  # noqa: BLE001 - dependency boundary
+        if not is_database_unavailable(error):
+            raise
+        try:
+            await db.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+        log_dependency_failure(
+            "auth.optional_account_lookup", "postgresql", error,
+            route=request.url.path, method=request.method,
+        )
+        raise _unavailable() from None
+    if user is None or not user.is_active or user.role not in {"user", "admin", "super_admin"}:
+        return None
+    return user
+
+
 # --- Dependency aliases ---
 
 WorkOSIdentityDep = Annotated[WorkOSIdentity | None, Depends(get_current_workos_identity)]
 AuthenticatedUserDep = Annotated[User, Depends(get_current_authenticated_user)]
+OptionalAuthenticatedUserDep = Annotated[
+    User | None, Depends(get_optional_authenticated_user)
+]
