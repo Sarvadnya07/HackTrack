@@ -2,8 +2,8 @@ import { expect, test } from "@playwright/test";
 
 test("disabled flag preserves legacy join behavior and hides WorkOS controls", async ({ page }) => {
   await page.goto("/join");
-  await expect(page.getByRole("button", { name: "Execute Login" })).toBeVisible();
-  await expect(page.getByPlaceholder("developer@node.local")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+  await expect(page.getByPlaceholder("you@example.com")).toBeVisible();
   await expect(page.getByRole("link", { name: /WorkOS/ })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "WorkOS Staging" })).toHaveCount(0);
 });

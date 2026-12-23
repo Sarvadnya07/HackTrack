@@ -25,7 +25,7 @@ async function register(page: Page) {
   const registration = page.waitForResponse(
     (response) => new URL(response.url()).pathname === "/auth/register",
   );
-  await page.getByRole("button", { name: "Create Account" }).click();
+  await page.getByRole("button", { name: "Create account" }).click();
   const response = await registration;
   expect(response.status()).toBe(201);
   const body = (await response.json()) as { user: { id: string } };
@@ -39,7 +39,7 @@ async function login(page: Page, email: string, password: string) {
   await page.waitForTimeout(400);
   await page.locator("input[type='email']").fill(email);
   await page.locator("input[type='password']").fill(password);
-  await page.getByRole("button", { name: "Execute Login" }).click();
+  await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/profile$/);
   await page.waitForTimeout(300);
 }

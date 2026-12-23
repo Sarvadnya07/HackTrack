@@ -17,7 +17,7 @@ async function register(page: Page) {
   const registrationResponse = page.waitForResponse((response) =>
     new URL(response.url()).pathname === "/auth/register",
   );
-  await page.getByRole("button", { name: "Create Account" }).click();
+  await page.getByRole("button", { name: "Create account" }).click();
   const response = await registrationResponse;
   expect(response.status()).toBe(201);
   const body = await response.json();
@@ -32,7 +32,7 @@ async function submitLogin(page: Page, email: string, password: string) {
   await page.goto("/join");
   await page.locator("input[type='email']").fill(email);
   await page.locator("input[type='password']").fill(password);
-  await page.getByRole("button", { name: "Execute Login" }).click();
+  await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/profile$/);
 }
 
@@ -127,7 +127,7 @@ test("allows an explicitly bootstrapped administrator to open the console", asyn
   await page.goto("/join");
   await page.locator("input[type='email']").fill(adminEmail!);
   await page.locator("input[type='password']").fill(adminPassword!);
-  await page.getByRole("button", { name: "Execute Login" }).click();
+  await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/profile$/);
   const adminLink = page.getByRole("link", { name: "Admin Console" });
   await expect(adminLink).toBeVisible();

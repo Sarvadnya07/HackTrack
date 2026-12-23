@@ -20,7 +20,7 @@ async function register(page: Page) {
   const responsePromise = page.waitForResponse(
     (response) => new URL(response.url()).pathname === "/auth/register",
   );
-  await page.getByRole("button", { name: "Create Account" }).click();
+  await page.getByRole("button", { name: "Create account" }).click();
   expect((await responsePromise).status()).toBe(201);
   await expect(page).toHaveURL(/\/profile$/);
 }

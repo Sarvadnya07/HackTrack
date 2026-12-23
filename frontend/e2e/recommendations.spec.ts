@@ -19,7 +19,7 @@ async function register(page: Page, name = "Recommendation Test User") {
   const registration = page.waitForResponse(
     (response) => new URL(response.url()).pathname === "/auth/register",
   );
-  await page.getByRole("button", { name: "Create Account" }).click();
+  await page.getByRole("button", { name: "Create account" }).click();
   const response = await registration;
   expect(response.status()).toBe(201);
   const body = (await response.json()) as { user: { id: string } };

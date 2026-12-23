@@ -15,7 +15,7 @@ async function register(page: Page, beforeSubmit?: () => Promise<void>) {
   const responsePromise = page.waitForResponse(
     (response) => new URL(response.url()).pathname === "/auth/register",
   );
-  await page.getByRole("button", { name: "Create Account" }).click();
+  await page.getByRole("button", { name: "Create account" }).click();
   expect((await responsePromise).status()).toBe(201);
   await expect(page).toHaveURL(/\/profile$/);
   // Let the route transition finish so the profile form is not remounted mid-edit.
@@ -27,7 +27,7 @@ async function login(page: Page, email: string, password: string) {
   await page.goto("/join");
   await page.locator("input[type='email']").fill(email);
   await page.locator("input[type='password']").fill(password);
-  await page.getByRole("button", { name: "Execute Login" }).click();
+  await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/profile$/);
   await page.waitForTimeout(600);
 }
