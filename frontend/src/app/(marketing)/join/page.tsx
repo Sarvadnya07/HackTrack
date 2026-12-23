@@ -1,12 +1,35 @@
 "use client";
 
 import Link from "next/link";
-import { Terminal, Cpu, Github, Chrome, ArrowRight, RotateCw, CheckCircle2 } from "lucide-react";
+import { Terminal, Cpu, ArrowRight, RotateCw, CheckCircle2 } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { authApi } from "@/services/api";
 import { useAppStore } from "@/store/useAppStore";
 import { useWorkOSAuthStatus } from "@/components/auth/WorkOSAuthFeatureProvider";
+
+type FieldErrors = Partial<Record<"name" | "email" | "password", string>>;
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function validateFields(name: string, email: string, password: string, isRegistering: boolean): FieldErrors {
+  const errors: FieldErrors = {};
+  const trimmedEmail = email.trim();
+  if (isRegistering && name.trim().length < 2) {
+    errors.name = "Enter your name.";
+  }
+  if (!trimmedEmail) {
+    errors.email = "Enter your email address.";
+  } else if (trimmedEmail.length > 254 || !EMAIL_PATTERN.test(trimmedEmail)) {
+    errors.email = "Enter a valid email address, for example you@example.com.";
+  }
+  if (!password) {
+    errors.password = "Enter your password.";
+  } else if (password.length < 8) {
+    errors.password = "Password must be at least 8 characters.";
+  }
+  return errors;
+}
 
 export default function Join() {
   const router = useRouter();
@@ -18,15 +41,23 @@ export default function Join() {
   const [isLoading, setIsLoading] = useState(false);
   const [loginSuccess, setLoginSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsLoading(true);
+    if (isLoading || loginSuccess) return;
+
+    const trimmedEmail = email.trim();
+    const nextFieldErrors = validateFields(name, trimmedEmail, password, isRegistering);
     setError(null);
+    setFieldErrors(nextFieldErrors);
+    if (Object.keys(nextFieldErrors).length > 0) return;
+
+    setIsLoading(true);
     try {
       const user = isRegistering
-        ? await authApi.register(name, email, password)
-        : await authApi.login(email, password);
+        ? await authApi.register(name.trim(), trimmedEmail, password)
+        : await authApi.login(trimmedEmail, password);
       useAppStore.getState().setUser(user);
       setLoginSuccess(true);
       router.push("/profile");
@@ -38,17 +69,23 @@ export default function Join() {
     }
   };
 
+  const changeMode = () => {
+    setIsRegistering((value) => !value);
+    setError(null);
+    setFieldErrors({});
+  };
+
   return (
-    <div className="relative min-h-screen flex items-stretch overflow-hidden">
+    <div className="relative min-h-dvh w-full overflow-x-hidden bg-background">
       
       {/* Background glow elements */}
       <div className="absolute top-1/4 left-1/4 w-96 h-96 rounded-full bg-brand-blue/5 blur-[120px] pointer-events-none" />
 
       {/* Split screen content container */}
-      <div className="w-full grid grid-cols-1 lg:grid-cols-12">
+      <div className="grid min-h-dvh w-full grid-cols-1 lg:grid-cols-12">
         
         {/* LEFT COLUMN: Welcome panel with circuitry theme */}
-        <div className="hidden lg:flex lg:col-span-6 bg-[#04060c] border-r border-white/5 relative flex-col justify-between p-12 cyber-grid-dots overflow-hidden">
+        <aside className="relative hidden overflow-hidden border-r border-white/5 bg-[#04060c] p-12 cyber-grid-dots lg:sticky lg:top-0 lg:col-span-6 lg:flex lg:h-dvh lg:flex-col lg:justify-between">
           
           {/* Futuristic Microchip Silicon Watermark */}
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-5 z-0">
@@ -132,17 +169,19 @@ export default function Join() {
           {/* Diagonal laser aesthetic lines */}
           <div className="absolute top-0 right-0 w-[400px] h-[400px] bg-gradient-to-bl from-brand-blue/5 via-brand-purple/5 to-transparent rounded-full blur-[100px] pointer-events-none" />
 
-        </div>
+        </aside>
 
         {/* RIGHT COLUMN: Authentication credentials input */}
-        <div className="lg:col-span-6 flex flex-col justify-center items-center px-4 sm:px-6 lg:px-12 py-12 bg-background">
+        <main className="flex min-h-dvh flex-col items-center bg-background px-4 py-8 sm:px-6 sm:py-12 lg:col-span-6 lg:px-12">
           
-          <div className="w-full max-w-md space-y-8 glass-panel rounded-2xl p-8 border border-white/5 bg-[#090f1d]/50 shadow-xl">
+          <div className="my-auto w-full max-w-md space-y-6 rounded-2xl border border-white/5 bg-[#090f1d]/50 p-6 shadow-xl glass-panel sm:p-8">
             
             <div className="space-y-2 text-center lg:text-left">
-              <h2 className="text-2xl font-bold tracking-tight text-white">{isRegistering ? "Create account" : "Authenticate"}</h2>
-              <p className="text-xs text-slate-400 font-semibold tracking-wide uppercase">
-                Enter your credentials to access the terminal.
+              <h2 className="text-2xl font-bold tracking-tight text-white">{isRegistering ? "Create your HackTrack account" : "Sign in to HackTrack"}</h2>
+              <p className="text-sm leading-relaxed text-slate-400">
+                {isRegistering
+                  ? "Use your email and a password of at least 8 characters. Your session uses a secure HttpOnly cookie."
+                  : "Use the email and password for your HackTrack account."}
               </p>
             </div>
 
@@ -151,7 +190,7 @@ export default function Join() {
                 <div>
                   <h3 className="text-sm font-semibold text-slate-100">WorkOS Staging</h3>
                   <p className="mt-1 text-xs leading-relaxed text-slate-400">
-                    This verifies a separate WorkOS identity. Account linking and access to existing HackTrack data are not enabled yet.
+                    WorkOS verifies a separate identity. Account linking and access to existing HackTrack data are not enabled yet.
                   </p>
                 </div>
                 {workosAuth.ready ? (
@@ -168,128 +207,158 @@ export default function Join() {
                     WorkOS authentication is enabled but not ready: {workosAuth.error ?? "check the local WorkOS configuration."}
                   </p>
                 )}
-                <p className="text-[11px] text-slate-500">
-                  Provider availability depends on WorkOS Staging configuration. Google, GitHub, Apple and Microsoft credentials have not been verified.
+                <p className="text-[11px] leading-relaxed text-slate-500">
+                  Provider availability is controlled by WorkOS Staging. This page does not advertise Google, GitHub, Apple or Microsoft unless they are verified.
                 </p>
               </section>
             )}
 
+            {/* Separator */}
+            <div className="relative py-1">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-white/5" />
+              </div>
+              <div className="relative flex justify-center text-[10px] font-bold uppercase tracking-widest">
+                <span className="bg-[#090f1d] px-3 text-slate-500">HackTrack email and password</span>
+              </div>
+            </div>
+
             {/* Backend-authenticated form */}
-            <form onSubmit={handleLogin} className="space-y-5">
+            <form onSubmit={handleLogin} noValidate aria-busy={isLoading} className="space-y-5">
               {isRegistering && (
                 <div className="space-y-1.5">
-                  <label htmlFor="name" className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">Name</label>
-                  <input id="name" type="text" required minLength={2} maxLength={100} value={name} onChange={(event) => setName(event.target.value)} className="w-full px-4 py-2.5 bg-[#090f1d] border border-white/5 rounded-xl text-slate-200 focus:outline-none focus:border-brand-blue/30 text-sm font-medium tracking-wide transition-all" autoComplete="name" />
+                  <label htmlFor="name" className="block text-[10px] font-bold uppercase tracking-widest text-slate-400">Name</label>
+                  <input
+                    id="name"
+                    name="name"
+                    type="text"
+                    required
+                    minLength={2}
+                    maxLength={100}
+                    value={name}
+                    onChange={(event) => {
+                      setName(event.target.value);
+                      if (fieldErrors.name) setFieldErrors((current) => ({ ...current, name: undefined }));
+                    }}
+                    className="w-full rounded-xl border border-white/10 bg-[#090f1d] px-4 py-2.5 text-sm font-medium text-slate-200 transition-all focus:border-brand-blue/60 focus:outline-none focus:ring-2 focus:ring-brand-blue/20"
+                    autoComplete="name"
+                    aria-invalid={Boolean(fieldErrors.name)}
+                    aria-describedby={fieldErrors.name ? "name-error" : undefined}
+                  />
+                  {fieldErrors.name && <p id="name-error" role="alert" className="text-xs text-red-400">{fieldErrors.name}</p>}
                 </div>
               )}
               
               {/* Input: Email */}
               <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">
-                  Email Address
+                <label htmlFor="email" className="block text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                  Email address
                 </label>
                 <input
+                  id="email"
+                  name="email"
                   type="email"
                   required
+                  maxLength={254}
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full px-4 py-2.5 bg-[#090f1d] border border-white/5 rounded-xl text-slate-200 focus:outline-none focus:border-brand-blue/30 text-sm font-medium tracking-wide transition-all"
-                  placeholder="developer@node.local"
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (fieldErrors.email) setFieldErrors((current) => ({ ...current, email: undefined }));
+                  }}
+                  className="w-full rounded-xl border border-white/10 bg-[#090f1d] px-4 py-2.5 text-sm font-medium text-slate-200 transition-all focus:border-brand-blue/60 focus:outline-none focus:ring-2 focus:ring-brand-blue/20"
+                  placeholder="you@example.com"
+                  autoComplete="username"
+                  inputMode="email"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  aria-invalid={Boolean(fieldErrors.email)}
+                  aria-describedby={fieldErrors.email ? "email-error" : undefined}
                 />
+                {fieldErrors.email && <p id="email-error" role="alert" className="text-xs text-red-400">{fieldErrors.email}</p>}
               </div>
 
               {/* Input: Password */}
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">
+                <div className="flex items-center justify-between gap-3">
+                  <label htmlFor="password" className="block text-[10px] font-bold uppercase tracking-widest text-slate-400">
                     Password
                   </label>
-                  <span className="text-[10px] text-slate-500">Password recovery is unavailable</span>
+                  <span className="text-right text-[10px] text-slate-500">Password recovery is not available yet</span>
                 </div>
                 <input
+                  id="password"
+                  name="password"
                   type="password"
                   required
+                  minLength={8}
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full px-4 py-2.5 bg-[#090f1d] border border-white/5 rounded-xl text-slate-200 focus:outline-none focus:border-brand-blue/30 text-sm font-medium tracking-wide transition-all"
-                  placeholder="••••••••"
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (fieldErrors.password) setFieldErrors((current) => ({ ...current, password: undefined }));
+                  }}
+                  className="w-full rounded-xl border border-white/10 bg-[#090f1d] px-4 py-2.5 text-sm font-medium text-slate-200 transition-all focus:border-brand-blue/60 focus:outline-none focus:ring-2 focus:ring-brand-blue/20"
+                  placeholder="Enter your password"
+                  autoComplete={isRegistering ? "new-password" : "current-password"}
+                  aria-invalid={Boolean(fieldErrors.password)}
+                  aria-describedby={fieldErrors.password ? "password-error" : undefined}
                 />
+                {fieldErrors.password && <p id="password-error" role="alert" className="text-xs text-red-400">{fieldErrors.password}</p>}
               </div>
 
               {/* Execute CTA Action */}
               <button
                 type="submit"
                 disabled={isLoading || loginSuccess}
-                className={`w-full py-3 px-4 rounded-xl text-xs font-mono font-bold uppercase tracking-widest transition-all duration-300 flex items-center justify-center gap-2 ${
+                aria-busy={isLoading}
+                className={`flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs font-bold uppercase tracking-widest transition-all duration-300 ${
                   loginSuccess
-                    ? "bg-brand-emerald/10 border border-brand-emerald/30 text-brand-emerald"
-                    : "bg-transparent border-0 text-brand-blue hover:text-white hover:scale-[1.02] shadow-[0_0_20px_rgba(79,140,255,0.1)] drop-shadow-[0_0_8px_rgba(59,130,246,0.8)] font-extrabold"
+                    ? "border border-brand-emerald/30 bg-brand-emerald/10 text-brand-emerald"
+                    : "border border-brand-blue/40 bg-brand-blue/10 text-brand-blue hover:bg-brand-blue/20 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue disabled:cursor-not-allowed disabled:opacity-60"
                 }`}
               >
                 {isLoading ? (
                   <>
                     <RotateCw className="h-4 w-4 animate-spin text-brand-blue" />
-                    Connecting Pipeline...
+                    {isRegistering ? "Creating account..." : "Signing in..."}
                   </>
                 ) : loginSuccess ? (
                   <>
                     <CheckCircle2 className="h-4.5 w-4.5 text-brand-emerald fill-brand-emerald/10 animate-bounce" />
-                    Access Granted
+                    Access granted
                   </>
                 ) : (
                   <>
-                    {isRegistering ? "Create Account" : "Execute Login"}
+                    {isRegistering ? "Create account" : "Sign in"}
                     <ArrowRight className="h-3.5 w-3.5" />
                   </>
                 )}
               </button>
-              {error && <p role="alert" className="text-xs text-red-400">{error}</p>}
+              {error && <p role="alert" aria-live="assertive" className="text-xs text-red-400">{error}</p>}
+              <p className="sr-only" role="status" aria-live="polite">
+                {isLoading ? (isRegistering ? "Creating your account." : "Signing you in.") : ""}
+              </p>
 
             </form>
 
-            {/* Separator */}
-            <div className="relative py-2.5">
-              <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-white/5" />
-              </div>
-              <div className="relative flex justify-center text-[9px] font-extrabold uppercase tracking-widest">
-                <span className="bg-[#090f1d] px-3 text-slate-500">Or Initialize With</span>
-              </div>
-            </div>
-
-            {/* SSO Integrations */}
-            <div className="grid grid-cols-2 gap-4">
-              <button
-                type="button"
-                disabled
-                title="OAuth provider integration is not configured"
-                className="flex items-center justify-center gap-2 py-2.5 px-4 bg-[#090f1d] border border-white/5 hover:border-white/10 rounded-xl text-xs font-semibold text-slate-300 hover:text-white transition-all"
-              >
-                <Github className="h-4 w-4" />
-                GitHub (unavailable)
-              </button>
-              <button
-                type="button"
-                disabled
-                title="OAuth provider integration is not configured"
-                className="flex items-center justify-center gap-2 py-2.5 px-4 bg-[#090f1d] border border-white/5 hover:border-white/10 rounded-xl text-xs font-semibold text-slate-300 hover:text-white transition-all"
-              >
-                <Chrome className="h-4 w-4 text-brand-purple" />
-                Google (unavailable)
-              </button>
-            </div>
+            {/* Provider availability */}
+            <section aria-labelledby="other-providers-heading" className="rounded-xl border border-white/5 bg-black/10 p-3">
+              <h3 id="other-providers-heading" className="text-xs font-semibold text-slate-300">Other sign-in providers</h3>
+              <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                Direct Google, GitHub, Apple and Microsoft sign-in is not configured. Use WorkOS Staging when available, or your HackTrack email and password.
+              </p>
+            </section>
 
             {/* Access details */}
-            <div className="text-center pt-2 text-xs font-medium text-slate-500">
+            <div className="pt-1 text-center text-xs font-medium text-slate-500">
               {isRegistering ? "Already registered? " : "No account? "}
-              <button type="button" onClick={() => { setIsRegistering((value) => !value); setError(null); }} className="text-slate-300 hover:text-brand-blue transition-colors">
+              <button type="button" onClick={changeMode} className="text-slate-300 transition-colors hover:text-brand-blue focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue">
                 {isRegistering ? "Sign in" : "Create one"}
               </button>
             </div>
 
           </div>
 
-        </div>
+        </main>
 
       </div>
 

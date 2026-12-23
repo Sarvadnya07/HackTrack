@@ -5,12 +5,12 @@ test("join keeps legacy forms and presents separate WorkOS Staging entry points"
   await expect(page.getByRole("heading", { name: "WorkOS Staging" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Sign in with WorkOS" })).toHaveAttribute("href", "/sign-in");
   await expect(page.getByRole("link", { name: "Sign up with WorkOS" })).toHaveAttribute("href", "/sign-up");
-  await expect(page.getByPlaceholder("developer@node.local")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Execute Login" })).toBeVisible();
+  await expect(page.getByPlaceholder("you@example.com")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
 
   await page.getByRole("button", { name: "Create one" }).click();
   await expect(page.getByLabel("Name")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Create Account" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create account" })).toBeVisible();
 });
 
 test("sign-in creates a Staging authorization redirect and HttpOnly PKCE cookie", async ({ request }) => {
@@ -56,5 +56,5 @@ test("callback is registered and rejects an unauthenticated or invalid callback 
 test("WorkOS verification page sends unauthenticated visitors back to join", async ({ page }) => {
   await page.goto("/auth/workos/connected");
   await expect(page).toHaveURL(/\/join$/);
-  await expect(page.getByPlaceholder("developer@node.local")).toBeVisible();
+  await expect(page.getByPlaceholder("you@example.com")).toBeVisible();
 });
