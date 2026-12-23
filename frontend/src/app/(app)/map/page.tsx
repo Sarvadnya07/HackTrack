@@ -253,7 +253,7 @@ export default function MapPage() {
                   </div>
                 )}
               </div>
-              <p className="text-[11px] text-slate-500">
+              <p aria-label="Map attribution" className="text-[11px] text-slate-500">
                 &copy;{" "}
                 <a
                   href="https://openfreemap.org/"

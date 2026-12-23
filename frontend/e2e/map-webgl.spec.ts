@@ -43,9 +43,16 @@ test.describe("MapLibre real-browser WebGL verification", () => {
     });
     expect(hasWebGL).toBe(true);
 
-    // Verify safe static attribution links are visible and no mock heatmap text appears.
-    await expect(page.getByRole("link", { name: "OpenFreeMap" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "OpenStreetMap" })).toBeVisible();
+    // Verify safe static attribution links separately inside the dedicated attribution container
+    // (avoids strict-mode collision with MapLibre's internal .maplibregl-ctrl-attrib links).
+    const attribution = page.getByLabel("Map attribution");
+    await expect(attribution).toBeVisible();
+    const openFreeMapLink = attribution.getByRole("link", { name: "OpenFreeMap" });
+    const openStreetMapLink = attribution.getByRole("link", { name: "OpenStreetMap" });
+    await expect(openFreeMapLink).toBeVisible();
+    await expect(openFreeMapLink).toHaveAttribute("href", "https://openfreemap.org/");
+    await expect(openStreetMapLink).toBeVisible();
+    await expect(openStreetMapLink).toHaveAttribute("href", "https://www.openstreetmap.org/copyright");
     await expect(page.getByText("Density Heatmap")).toHaveCount(0);
     await expect(page.getByText("Pune Network")).toHaveCount(0);
 

@@ -126,6 +126,6 @@ Copy `.env.example` to `.env` and use local-only values. Do not commit `.env` or
 
 ## 📜 License
 
-Distributed under the MIT License. See `LICENSE` for more information.
+No software license has been selected yet (`LICENSE` is currently empty / `NOASSERTION`). Maintainer approval is required before adopting a license (such as MIT, Apache-2.0, or GPL-3.0). Third-party reuse rights are not granted until a license is chosen and committed.
 
 *Built with ❤️ by the **HackTrack Core Engineering Team**.*
