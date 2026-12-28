@@ -5,7 +5,7 @@ version: "3.9"
 # Services: frontend (Next.js) | backend (FastAPI) | db (PostgreSQL) | redis | worker (Celery)
 # Usage:
 #   Development:  docker compose up --build
-#   Note: The Celery `worker` service is opt-in (`--profile worker`) and NOT yet implemented.
+#   Note: The background scheduler `worker` service is opt-in (`--profile worker`).
 #   Note: Production container deployment is maintained separately; no docker-compose.prod.yml exists in this repository.
 # ─────────────────────────────────────────────────────────────
 
@@ -73,6 +73,8 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     volumes:
       - ./backend:/app
+      - ./scrapers:/app/scrapers:ro
+      - ./pipelines:/app/pipelines:ro
     ports:
       - "8000:8000"
     depends_on:
@@ -101,6 +103,8 @@ services:
       ENVIRONMENT: ${ENVIRONMENT:-development}
     volumes:
       - ./backend:/app
+      - ./scrapers:/app/scrapers:ro
+      - ./pipelines:/app/pipelines:ro
     depends_on:
       db:
         condition: service_healthy

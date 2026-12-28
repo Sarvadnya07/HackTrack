@@ -9,7 +9,7 @@
 2. Verify required environment variables (do not print secret values):
    - Backend: `ENVIRONMENT`, `SECRET_KEY`, `DATABASE_URL`, `REDIS_URL`, `CELERY_BROKER_URL`, `CELERY_RESULT_BACKEND`, `ALLOWED_ORIGINS`, `TRUSTED_PROXY_IPS`, `AUTH_STATE_BACKEND=redis`, `DEBUG=false`, `WORKOS_AUTH_MODE=legacy`.
    - Frontend: `NEXT_PUBLIC_API_URL`, `BACKEND_API_URL`, `APP_URL`, `NEXT_PUBLIC_MAP_STYLE_URL`.
-3. Run database migrations: `alembic upgrade head` (single head: `008_add_user_identities`).
+3. Run database migrations: `alembic upgrade head` (single head: `011_event_submissions`).
 4. Start backend (`uvicorn app.main:app --host 0.0.0.0 --port 8000`) and frontend (`npm run start`).
 5. Confirm `GET /health/ready` returns HTTP `200`.
 
