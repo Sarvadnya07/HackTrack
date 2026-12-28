@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api.routes import chat as chat_route
-from app.dependencies import get_current_user_id_optional
+from app.dependencies import get_current_user_id_optional, get_db
 
 
 def _make_client() -> TestClient:
@@ -16,7 +16,11 @@ def _make_client() -> TestClient:
     async def _no_user():
         return None
 
+    async def _no_db():
+        yield None
+
     app.dependency_overrides[get_current_user_id_optional] = _no_user
+    app.dependency_overrides[get_db] = _no_db
     return TestClient(app)
 
 

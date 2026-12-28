@@ -1,71 +1,172 @@
 "use client";
 
-import { useAdminStore } from "@/store/admin/useAdminStore";
-import { PlatformHealthCard } from "@/components/admin/health/PlatformHealthCard";
-import { IncidentCard } from "@/components/admin/health/IncidentCard";
-import { ModerationPreviewCard } from "@/components/admin/moderation/ModerationPreviewCard";
-import { ActivityFeed } from "@/components/admin/activity/ActivityFeed";
-import { GrowthTrendCard } from "@/components/admin/analytics/GrowthTrendCard";
+import { useQuery } from "@tanstack/react-query";
+import { Activity, Clock, Database, RotateCw, Server } from "lucide-react";
+import { analyticsApi } from "@/services/api";
 
-const MOCK_ACTIVITIES = [
-  { id: "a-1", action: "Approved Hackathon", target: "Solana Hyperdrive", timestamp: "2 mins ago", status: "healthy" as const },
-  { id: "a-2", action: "System Alert", target: "API Rate Limit Near", timestamp: "15 mins ago", status: "warning" as const },
-  { id: "a-3", action: "Scraper Failed", target: "Legacy Meetup Source", timestamp: "1 hour ago", status: "critical" as const },
-  { id: "a-4", action: "Organizer Verified", target: "TechHub Pune", timestamp: "2 hours ago", status: "healthy" as const },
-];
+function statusClass(status: string): string {
+  if (status === "succeeded") return "border-brand-emerald/30 bg-brand-emerald/10 text-brand-emerald";
+  if (status === "running") return "border-brand-blue/30 bg-brand-blue/10 text-brand-blue";
+  if (status === "timed_out") return "border-amber-400/30 bg-amber-500/10 text-amber-300";
+  return "border-red-500/30 bg-red-950/30 text-red-300";
+}
 
-export default function OverviewPage() {
-  const { viewMode } = useAdminStore();
-  const isCompact = viewMode === "compact";
+function formatTs(value: string | null): string {
+  if (!value) return "—";
+  const dt = new Date(value);
+  if (Number.isNaN(dt.getTime())) return "—";
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(dt);
+}
+
+export default function AdminOverviewPage() {
+  const opsQuery = useQuery({
+    queryKey: ["analytics", "ops"],
+    queryFn: () => analyticsApi.ops(),
+  });
+
+  const overviewQuery = useQuery({
+    queryKey: ["analytics", "overview"],
+    queryFn: () => analyticsApi.overview(),
+  });
+
+  const ops = opsQuery.data;
+  const overview = overviewQuery.data;
+  const jobRuns = ops?.recent_job_runs ?? [];
+  const activity = ops?.activity_counts_7d ?? [];
 
   return (
-    <div className={`space-y-${isCompact ? '4' : '8'}`}>
-      
-      {/* HEADER */}
-      <div className="flex items-center justify-between border-b border-white/5 pb-4">
-        <div className="space-y-1">
-          <h2 className="text-2xl font-bold tracking-tight text-white">Command Center</h2>
-          <p className="text-xs font-medium text-[#94A3B8]">
-            Real-time platform health and operational workflows.
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-white/5 pb-4">
+        <div>
+          <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-brand-blue">
+            <Server className="h-4 w-4" aria-hidden="true" /> Operations Control
+          </p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-white">Admin Ops Overview</h1>
+          <p className="mt-1 text-xs font-medium text-slate-400">
+            Live PostgreSQL job execution history, ingestion status, and 7-day activity metrics.
           </p>
         </div>
-      </div>
+        <button
+          type="button"
+          onClick={() => {
+            void opsQuery.refetch();
+            void overviewQuery.refetch();
+          }}
+          className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-[#090e19] px-3 py-2 text-xs font-semibold text-slate-200 hover:border-brand-blue/40"
+        >
+          <RotateCw className="h-3.5 w-3.5" aria-hidden="true" /> Refresh
+        </button>
+      </header>
 
-      {/* PRIORITY 1: PLATFORM HEALTH */}
-      <section>
-        <h3 className="text-xs font-bold uppercase tracking-widest text-[#94A3B8] mb-3 ml-1">Platform Health</h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          <div className="lg:col-span-1">
-            <PlatformHealthCard />
-          </div>
-          <div className="lg:col-span-2">
-            <IncidentCard />
-          </div>
+      {/* Opportunity KPIs */}
+      <section aria-label="Platform opportunity totals" className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="rounded-2xl border border-white/5 bg-[#090e19] p-5">
+          <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <Database className="h-3.5 w-3.5" aria-hidden="true" /> Total Events
+          </p>
+          <p className="mt-2 text-3xl font-extrabold text-white">
+            {overviewQuery.isPending ? "…" : overview ? overview.total_events : "—"}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-white/5 bg-[#090e19] p-5">
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Published Events</p>
+          <p className="mt-2 text-3xl font-extrabold text-brand-emerald">
+            {overviewQuery.isPending ? "…" : overview ? overview.published_events : "—"}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-white/5 bg-[#090e19] p-5">
+          <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <Clock className="h-3.5 w-3.5" aria-hidden="true" /> Deadlines (7 Days)
+          </p>
+          <p className="mt-2 text-3xl font-extrabold text-amber-300">
+            {overviewQuery.isPending ? "…" : overview ? overview.upcoming_deadlines_7d : "—"}
+          </p>
         </div>
       </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        
-        {/* PRIORITY 2: MODERATION WORKFLOWS */}
-        <div className="lg:col-span-2 space-y-3">
-          <h3 className="text-xs font-bold uppercase tracking-widest text-[#94A3B8] ml-1">Moderation Queue</h3>
-          <ModerationPreviewCard />
+      {opsQuery.isError && (
+        <div role="alert" className="rounded-2xl border border-red-400/20 bg-red-950/20 p-6 text-center">
+          <h2 className="text-sm font-semibold text-white">Operational metrics could not be loaded</h2>
+          <p className="mt-1 text-xs text-slate-400">
+            {(opsQuery.error as { message?: string })?.message || "Admin access required or backend unavailable."}
+          </p>
+        </div>
+      )}
+
+      {/* Recent Background Job Runs */}
+      <section aria-label="Background job runs" className="rounded-2xl border border-white/5 bg-[#090e19] p-5">
+        <div className="flex items-center justify-between">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-300">Recent Background Job Runs</h2>
+          {ops && <span className="text-xs text-slate-500">{jobRuns.length} recorded</span>}
         </div>
 
-        {/* PRIORITY 3 & 4: ACTIVITY & ANALYTICS */}
-        <div className="lg:col-span-1 space-y-6">
-          <div className="space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-widest text-[#94A3B8] ml-1">Activity Feed</h3>
-            <ActivityFeed activities={MOCK_ACTIVITIES} />
+        {opsQuery.isPending && (
+          <div className="mt-4 space-y-2" role="status" aria-label="Loading job runs">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="h-10 animate-pulse rounded-lg bg-white/[0.03]" />
+            ))}
           </div>
-          <div className="space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-widest text-[#94A3B8] ml-1">Analytics</h3>
-            <GrowthTrendCard />
+        )}
+
+        {ops && jobRuns.length === 0 && (
+          <p className="mt-4 text-sm text-slate-500">No background job runs recorded yet.</p>
+        )}
+
+        {jobRuns.length > 0 && (
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[640px] text-left text-xs">
+              <thead>
+                <tr className="border-b border-white/5 text-slate-500">
+                  <th className="pb-2 pr-4 font-semibold uppercase tracking-wider">Job</th>
+                  <th className="pb-2 pr-4 font-semibold uppercase tracking-wider">Status</th>
+                  <th className="pb-2 pr-4 font-semibold uppercase tracking-wider">Attempts</th>
+                  <th className="pb-2 pr-4 font-semibold uppercase tracking-wider">Duration</th>
+                  <th className="pb-2 pr-4 font-semibold uppercase tracking-wider">Started</th>
+                  <th className="pb-2 font-semibold uppercase tracking-wider">Summary</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5">
+                {jobRuns.map((run) => (
+                  <tr key={run.id} className="text-slate-300">
+                    <td className="py-2.5 pr-4 font-mono text-white">{run.job_name}</td>
+                    <td className="py-2.5 pr-4">
+                      <span className={`inline-flex rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${statusClass(run.status)}`}>
+                        {run.status}
+                      </span>
+                    </td>
+                    <td className="py-2.5 pr-4 font-mono">{run.attempts}</td>
+                    <td className="py-2.5 pr-4 font-mono">{run.duration_ms !== null ? `${run.duration_ms} ms` : "—"}</td>
+                    <td className="py-2.5 pr-4 text-slate-400">{formatTs(run.started_at)}</td>
+                    <td className="py-2.5 font-mono text-[11px] text-slate-400">
+                      {run.summary ? JSON.stringify(run.summary) : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        </div>
+        )}
+      </section>
 
-      </div>
-
+      {/* 7-Day Activity Breakdown */}
+      <section aria-label="7-day activity counts" className="rounded-2xl border border-white/5 bg-[#090e19] p-5">
+        <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">
+          <Activity className="h-4 w-4 text-brand-blue" aria-hidden="true" /> 7-Day Activity Events
+        </h2>
+        {ops && activity.length === 0 && (
+          <p className="mt-3 text-sm text-slate-500">No activity events recorded in the last 7 days.</p>
+        )}
+        {activity.length > 0 && (
+          <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {activity.map((item) => (
+              <li key={item.label} className="flex items-center justify-between rounded-xl border border-white/5 bg-[#070a13] px-3.5 py-2.5 text-xs">
+                <span className="font-mono text-slate-300">{item.label}</span>
+                <span className="font-bold text-brand-blue">{item.count}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
@@ -12,6 +13,23 @@ from urllib.robotparser import RobotFileParser
 import httpx
 
 logger = logging.getLogger("hacktrack.scrapers")
+
+
+def validate_public_http_url(url: str) -> None:
+    """Reject non-http(s) schemes and private/loopback/link-local hosts (SSRF guard)."""
+    parsed = urlparse(url)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise ValueError(f"Unsupported or invalid URL scheme: {parsed.scheme!r}")
+    host = parsed.hostname.strip().lower()
+    if host in {"localhost", "metadata.google.internal"} or host.endswith(".local"):
+        raise ValueError(f"Blocked internal hostname: {host}")
+    try:
+        addr = ipaddress.ip_address(host)
+        if addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_reserved or addr.is_unspecified:
+            raise ValueError(f"Blocked non-public IP address: {host}")
+    except ValueError as exc:
+        if str(exc).startswith("Blocked non-public"):
+            raise
 
 
 @dataclass
@@ -79,6 +97,7 @@ class BaseScraper(ABC):
         return self._robots_cache[origin].can_fetch(self.user_agent, url)
 
     async def fetch_json(self, url: str, *, params: dict | None = None) -> dict | list:
+        validate_public_http_url(url)
         headers = {"User-Agent": self.user_agent, "Accept": "application/json"}
         last_error: Exception | None = None
         async with httpx.AsyncClient(timeout=self.timeout_seconds, headers=headers, follow_redirects=True) as client:

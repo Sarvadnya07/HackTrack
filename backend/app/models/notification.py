@@ -1,4 +1,4 @@
-"""Persistent user notifications model."""
+"""Persistent user notifications and notification preferences models."""
 
 import uuid
 from datetime import datetime, timezone
@@ -47,4 +47,20 @@ class Notification(Base):
     delivery_metadata: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utc_now, server_default=text("now()"), nullable=False
+    )
+
+
+class NotificationPreference(Base):
+    __tablename__ = "notification_preferences"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, nullable=False
+    )
+    deadline_reminders: Mapped[bool] = mapped_column(Boolean, server_default=text("true"), nullable=False)
+    new_recommendations: Mapped[bool] = mapped_column(Boolean, server_default=text("true"), nullable=False)
+    saved_event_updates: Mapped[bool] = mapped_column(Boolean, server_default=text("true"), nullable=False)
+    email_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("false"), nullable=False)
+    telegram_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("false"), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, server_default=text("now()"), nullable=False
     )

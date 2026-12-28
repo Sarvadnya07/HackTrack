@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, Check, CheckCheck, RotateCw, Trash2 } from "lucide-react";
+import { Bell, Check, CheckCheck, RotateCw, SlidersHorizontal, Trash2 } from "lucide-react";
 import { notificationsApi } from "@/services/api";
-import type { NotificationApiRecord, NotificationPriority } from "@/types";
+import type { NotificationApiRecord, NotificationPreferences, NotificationPriority } from "@/types";
 
 const notificationKeys = {
   all: ["notifications"] as const,
@@ -53,6 +53,16 @@ export default function NotificationsPage() {
   const deleteMutation = useMutation({
     mutationFn: (id: string) => notificationsApi.remove(id),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: notificationKeys.all }),
+  });
+
+  const prefsQuery = useQuery({
+    queryKey: ["notifications", "preferences"],
+    queryFn: () => notificationsApi.getPreferences(),
+  });
+
+  const updatePrefsMutation = useMutation({
+    mutationFn: (patch: Partial<NotificationPreferences>) => notificationsApi.updatePreferences(patch),
+    onSuccess: (next) => queryClient.setQueryData(["notifications", "preferences"], next),
   });
 
   const items: NotificationApiRecord[] = notificationsQuery.data?.data ?? [];
@@ -224,6 +234,35 @@ export default function NotificationsPage() {
             </li>
           ))}
         </ul>
+      )}
+
+      {/* Notification Preferences */}
+      {prefsQuery.data && (
+        <section aria-label="Notification preferences" className="rounded-2xl border border-white/5 bg-[#090e19] p-5">
+          <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">
+            <SlidersHorizontal className="h-4 w-4 text-brand-blue" aria-hidden="true" />
+            Alert Preferences
+          </h2>
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            {(
+              [
+                ["deadline_reminders", "Deadline reminders"],
+                ["new_recommendations", "New recommendations"],
+                ["saved_event_updates", "Saved event updates"],
+              ] as const
+            ).map(([key, label]) => (
+              <label key={key} className="flex items-center justify-between gap-3 rounded-xl border border-white/5 bg-[#070a13] px-3.5 py-2.5 text-xs font-semibold text-slate-300">
+                <span>{label}</span>
+                <input
+                  type="checkbox"
+                  checked={prefsQuery.data[key]}
+                  disabled={updatePrefsMutation.isPending}
+                  onChange={(e) => updatePrefsMutation.mutate({ [key]: e.target.checked })}
+                />
+              </label>
+            ))}
+          </div>
+        </section>
       )}
     </div>
   );

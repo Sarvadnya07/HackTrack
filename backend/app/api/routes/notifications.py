@@ -10,7 +10,7 @@ from app.core.exceptions import is_database_unavailable
 from app.core.permissions import get_current_active_user
 from app.dependencies import DbDep
 from app.logging_config import log_dependency_failure
-from app.models.notification import Notification
+from app.models.notification import Notification, NotificationPreference
 from app.models.user import User
 from app.schemas.event import EventPagination
 from app.schemas.notification import (
@@ -18,6 +18,23 @@ from app.schemas.notification import (
     NotificationRead,
     NotificationUnreadCount,
 )
+from pydantic import BaseModel
+
+
+class NotificationPreferenceRead(BaseModel):
+    deadline_reminders: bool
+    new_recommendations: bool
+    saved_event_updates: bool
+    email_enabled: bool
+    telegram_enabled: bool
+
+
+class NotificationPreferenceUpdate(BaseModel):
+    deadline_reminders: bool | None = None
+    new_recommendations: bool | None = None
+    saved_event_updates: bool | None = None
+    email_enabled: bool | None = None
+    telegram_enabled: bool | None = None
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
 
@@ -194,3 +211,65 @@ async def delete_notification(
             raise _db_unavailable(error, "notifications.delete", "DELETE") from None
         raise
     return Response(status_code=status.HTTP_204_NO_CONTENT, headers={"Cache-Control": "no-store"})
+
+
+@router.get("/preferences", response_model=NotificationPreferenceRead)
+async def get_notification_preferences(
+    response: Response,
+    db: DbDep,
+    user: User = Depends(get_current_active_user),
+) -> NotificationPreferenceRead:
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        pref = await db.get(NotificationPreference, user.id)
+    except Exception as error:
+        if is_database_unavailable(error):
+            raise _db_unavailable(error, "notifications.preferences.get", "GET") from None
+        raise
+    if pref is None:
+        return NotificationPreferenceRead(
+            deadline_reminders=True,
+            new_recommendations=True,
+            saved_event_updates=True,
+            email_enabled=False,
+            telegram_enabled=False,
+        )
+    return NotificationPreferenceRead(
+        deadline_reminders=pref.deadline_reminders,
+        new_recommendations=pref.new_recommendations,
+        saved_event_updates=pref.saved_event_updates,
+        email_enabled=pref.email_enabled,
+        telegram_enabled=pref.telegram_enabled,
+    )
+
+
+@router.patch("/preferences", response_model=NotificationPreferenceRead)
+async def update_notification_preferences(
+    body: NotificationPreferenceUpdate,
+    response: Response,
+    db: DbDep,
+    user: User = Depends(get_current_active_user),
+) -> NotificationPreferenceRead:
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        pref = await db.get(NotificationPreference, user.id)
+        if pref is None:
+            pref = NotificationPreference(user_id=user.id)
+            db.add(pref)
+        for key, value in body.model_dump(exclude_unset=True).items():
+            if value is not None:
+                setattr(pref, key, value)
+        await db.commit()
+        await db.refresh(pref)
+    except Exception as error:
+        if is_database_unavailable(error):
+            await db.rollback()
+            raise _db_unavailable(error, "notifications.preferences.update", "PATCH") from None
+        raise
+    return NotificationPreferenceRead(
+        deadline_reminders=pref.deadline_reminders,
+        new_recommendations=pref.new_recommendations,
+        saved_event_updates=pref.saved_event_updates,
+        email_enabled=pref.email_enabled,
+        telegram_enabled=pref.telegram_enabled,
+    )

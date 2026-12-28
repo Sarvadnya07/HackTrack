@@ -1,389 +1,326 @@
 "use client";
 
-import { Search, Sparkles, MapPin, Award, CheckCircle2, TrendingUp, RefreshCw, BarChart3, ChevronRight, Bookmark } from "lucide-react";
-import { useState, useMemo } from "react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { BarChart3, CalendarDays, MapPin, RotateCw, Search, Trophy } from "lucide-react";
+import { analyticsApi, searchApi, type SearchParams } from "@/services/api";
+import type { EventApiRecord } from "@/types";
 
-interface SemanticMatch {
-  id: string;
-  title: string;
-  type: "HACKATHON" | "WORKSHOP";
-  timing: "This Weekend" | "Tomorrow" | "Next Week";
-  matchScore: number;
-  description: string;
-  travelTime: number; // in minutes
-  techBadges: string[];
-  focusArea: "AI" | "ML" | "Web3";
-  difficulty: "Beginner" | "Intermediate" | "Advanced";
-}
+export default function IntelligenceSearchPage() {
+  const [queryInput, setQueryInput] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [city, setCity] = useState("");
+  const [category, setCategory] = useState("");
+  const [format, setFormat] = useState<"" | "online" | "offline" | "hybrid">("");
+  const [difficulty, setDifficulty] = useState<"" | "beginner" | "intermediate" | "advanced" | "all_levels">("");
+  const [tag, setTag] = useState("");
+  const [hasPrize, setHasPrize] = useState(false);
+  const [sortBy, setSortBy] = useState<NonNullable<SearchParams["sort_by"]>>("start_date");
+  const [page, setPage] = useState(1);
 
-export default function Intelligence() {
-  const [query, setQuery] = useState("Find AI hackathons near Kothrud this weekend");
-  const [aiFocus, setAiFocus] = useState(true);
-  const [mlFocus, setMlFocus] = useState(false);
-  const [web3Focus, setWeb3Focus] = useState(false);
-  const [maxTravel, setMaxTravel] = useState(30);
-  const [difficultyFilter, setDifficultyFilter] = useState<"Beginner" | "Intermediate" | "Advanced">("Advanced");
-  const [isExecuting, setIsExecuting] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(queryInput.trim());
+      setPage(1);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [queryInput]);
 
-  // Pune local semantic matches database
-  const matches: SemanticMatch[] = [
-    {
-      id: "kothrud-ai-summit",
-      title: "Kothrud AI Innovators Summit",
-      type: "HACKATHON",
-      timing: "This Weekend",
-      matchScore: 92,
-      description: "Build autonomous agents using local LLMs. Hardware provided on-site.",
-      travelTime: 12,
-      techBadges: ["PyTorch", "LangChain"],
-      focusArea: "AI",
-      difficulty: "Advanced",
-    },
-    {
-      id: "advanced-rag",
-      title: "Advanced RAG Implementation",
-      type: "WORKSHOP",
-      timing: "Tomorrow",
-      matchScore: 84,
-      description: "Deep dive into vector databases and retrieval strategies for enterprise.",
-      travelTime: 25,
-      techBadges: ["Pinecone", "Python"],
-      focusArea: "AI",
-      difficulty: "Advanced",
-    },
-    {
-      id: "solana-contracts",
-      title: "Solana Smart Contracts Workshop",
-      type: "WORKSHOP",
-      timing: "Next Week",
-      matchScore: 88,
-      description: "Harness Solana Anchor to deploy robust, high-performance contracts on devnet.",
-      travelTime: 18,
-      techBadges: ["Rust", "Solidity"],
-      focusArea: "Web3",
-      difficulty: "Intermediate",
-    }
-  ];
-
-  // Dynamic filter pipeline
-  const filteredMatches = useMemo(() => {
-    return matches.filter((match) => {
-      // 1. Filter by Travel time (very interactive!)
-      if (match.travelTime > maxTravel) return false;
-
-      // 2. Filter by Focus Area
-      const noFocusFilters = !aiFocus && !mlFocus && !web3Focus;
-      if (!noFocusFilters) {
-        if (match.focusArea === "AI" && !aiFocus) return false;
-        if (match.focusArea === "ML" && !mlFocus) return false;
-        if (match.focusArea === "Web3" && !web3Focus) return false;
-      }
-
-      // 3. Filter by difficulty
-      if (match.difficulty !== difficultyFilter) return false;
-
-      // 4. Query text filter
-      if (query.trim() !== "") {
-        const queryLower = query.toLowerCase();
-        const matchesQuery = 
-          match.title.toLowerCase().includes(queryLower) ||
-          match.description.toLowerCase().includes(queryLower) ||
-          match.techBadges.some(t => t.toLowerCase().includes(queryLower));
-        // We bypass text filter if they didn't hit execute, or just filter normally
-      }
-
-      return true;
-    });
-  }, [aiFocus, mlFocus, web3Focus, maxTravel, difficultyFilter]);
-
-  const handleExecute = (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsExecuting(true);
-    setTimeout(() => {
-      setIsExecuting(false);
-    }, 1000);
+  const searchParams: SearchParams = {
+    q: debouncedQuery || undefined,
+    city: city.trim() || undefined,
+    category: category.trim() || undefined,
+    format: format || undefined,
+    difficulty: difficulty || undefined,
+    tag: tag.trim() || undefined,
+    has_prize: hasPrize ? true : undefined,
+    sort_by: sortBy,
+    sort_order: sortBy === "title" ? "asc" : "asc",
+    page,
+    page_size: 12,
   };
 
-  const resetFilters = () => {
-    setAiFocus(true);
-    setMlFocus(false);
-    setWeb3Focus(false);
-    setMaxTravel(30);
-    setDifficultyFilter("Advanced");
-    setQuery("Find AI hackathons near Kothrud this weekend");
+  const searchQuery = useQuery({
+    queryKey: ["search", searchParams],
+    queryFn: () => searchApi.events(searchParams),
+  });
+
+  const analyticsQuery = useQuery({
+    queryKey: ["analytics", "overview"],
+    queryFn: () => analyticsApi.overview(),
+    staleTime: 60_000,
+  });
+
+  const events: EventApiRecord[] = searchQuery.data?.data ?? [];
+  const pagination = searchQuery.data?.pagination;
+  const overview = analyticsQuery.data;
+
+  const clearFilters = () => {
+    setQueryInput("");
+    setDebouncedQuery("");
+    setCity("");
+    setCategory("");
+    setFormat("");
+    setDifficulty("");
+    setTag("");
+    setHasPrize(false);
+    setPage(1);
   };
 
   return (
-    <>
-      <div className="space-y-8 max-w-6xl">
-        
-        {/* NLP Search Bar Panel */}
-        <section className="space-y-4">
-          <div className="space-y-1">
-            <h2 className="text-2xl font-bold tracking-tight text-white">Advanced NLP Query</h2>
-            <p className="text-xs font-semibold text-slate-400 tracking-wide">
-              Harness semantic search to uncover precise technical opportunities.
-            </p>
-          </div>
+    <div className="mx-auto max-w-6xl space-y-7 pb-12">
+      <header className="border-b border-white/5 pb-5">
+        <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.22em] text-brand-blue">
+          <BarChart3 className="h-4 w-4" aria-hidden="true" /> Live Search &amp; Analytics
+        </p>
+        <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-white">Opportunity Intelligence</h1>
+        <p className="mt-1 text-sm text-slate-400">
+          PostgreSQL-backed search and real-time opportunity aggregates across published HackTrack records.
+        </p>
+      </header>
 
-          <form onSubmit={handleExecute} className="relative w-full rounded-2xl bg-gradient-to-r from-brand-indigo via-brand-purple to-brand-blue p-[1.5px] shadow-lg shadow-brand-indigo/10">
-            <div className="flex bg-[#090f1d] rounded-[15px] items-center px-4 py-2">
-              <Sparkles className="h-5 w-5 text-brand-purple flex-shrink-0 mr-3 animate-pulse" />
-              <input
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Ask system intelligence in natural language..."
-                className="flex-1 bg-transparent text-slate-200 placeholder-slate-500 focus:outline-none text-sm font-medium tracking-wide"
-              />
-              <button
-                type="submit"
-                className="ml-3 inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold uppercase tracking-wider text-white bg-gradient-to-r from-brand-indigo to-brand-blue hover:opacity-90 transition-all rounded-xl shadow-md shadow-brand-indigo/20"
-              >
-                {isExecuting ? (
-                  <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <>
-                    <Search className="h-3.5 w-3.5" />
-                    Execute
-                  </>
-                )}
-              </button>
-            </div>
-          </form>
-        </section>
-
-        {/* Dashboard split grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          
-          {/* LEFT SUB-COLUMN: Parameters Filter Block */}
-          <div className="lg:col-span-3 space-y-6">
-            
-            <div className="glass-panel rounded-2xl p-5 border border-white/5 space-y-6">
-              
-              <div className="flex items-center justify-between border-b border-white/5 pb-2.5">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                  Parameters
-                </span>
-                <button
-                  onClick={resetFilters}
-                  className="text-[10px] font-bold text-slate-500 hover:text-brand-blue uppercase tracking-wider"
-                >
-                  Reset
-                </button>
-              </div>
-
-              {/* Focus Areas checkboxes */}
-              <div className="space-y-3">
-                <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500 block">
-                  Focus Area
-                </span>
-                <div className="space-y-2.5">
-                  {[
-                    { label: "Artificial Intelligence", state: aiFocus, setter: setAiFocus },
-                    { label: "Machine Learning", state: mlFocus, setter: setMlFocus },
-                    { label: "Web3 & Crypto", state: web3Focus, setter: setWeb3Focus }
-                  ].map((chk) => (
-                    <label key={chk.label} className="flex items-center gap-3 cursor-pointer group text-xs text-slate-400 hover:text-slate-200 transition-colors">
-                      <input
-                        type="checkbox"
-                        checked={chk.state}
-                        onChange={() => chk.setter(!chk.state)}
-                        className="sr-only"
-                      />
-                      <div className={`h-4.5 w-4.5 rounded border flex items-center justify-center transition-all ${
-                        chk.state
-                          ? "bg-brand-indigo/15 border-brand-indigo text-brand-blue"
-                          : "border-slate-800 bg-slate-900 group-hover:border-slate-600"
-                      }`}>
-                        {chk.state && <CheckCircle2 className="h-3 w-3 text-brand-blue fill-brand-blue/10" />}
-                      </div>
-                      <span className="font-semibold tracking-wide">{chk.label}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              {/* Max Travel Time slider */}
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-widest text-slate-500">
-                  <span>Max Travel Time</span>
-                  <span className="text-slate-300 font-mono lowercase font-semibold">{maxTravel} mins</span>
-                </div>
-                <input
-                  type="range"
-                  min="10"
-                  max="60"
-                  step="5"
-                  value={maxTravel}
-                  onChange={(e) => setMaxTravel(Number(e.target.value))}
-                  className="w-full h-1.5 bg-slate-900 border border-white/5 rounded-lg appearance-none cursor-pointer accent-brand-blue"
-                />
-              </div>
-
-              {/* Difficulty tier filters */}
-              <div className="space-y-3">
-                <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500 block">
-                  Difficulty Tier
-                </span>
-                <div className="flex flex-col gap-2">
-                  {(["Beginner", "Intermediate", "Advanced"] as const).map((tier) => (
-                    <button
-                      key={tier}
-                      onClick={() => setDifficultyFilter(tier)}
-                      className={`w-full py-2 text-left px-3 text-xs font-semibold uppercase tracking-wider transition-all rounded-lg border ${
-                        difficultyFilter === tier
-                          ? "bg-brand-indigo/10 border-brand-indigo/40 text-brand-blue font-bold shadow-md shadow-brand-indigo/5"
-                          : "bg-slate-900 border-white/5 text-slate-500 hover:text-slate-300 hover:border-slate-800"
-                      }`}
-                    >
-                      {tier}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-            </div>
-
-          </div>
-
-          {/* CENTER PANEL: Matched results */}
-          <div className="lg:col-span-6 space-y-4">
-            
-            <div className="flex items-center justify-between border-b border-white/5 pb-2">
-              <span className="text-xs font-bold text-slate-400">
-                Found {filteredMatches.length} precise matches
-              </span>
-              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-                <BarChart3 className="h-3.5 w-3.5 text-slate-500" />
-                Sort by: Relevance
-              </span>
-            </div>
-
-            {isExecuting ? (
-              <div className="flex flex-col items-center justify-center py-24 glass-panel rounded-2xl border border-white/5 bg-[#090f1d]/30">
-                <RefreshCw className="h-8 w-8 text-brand-purple animate-spin mb-4" />
-                <p className="text-slate-400 text-xs font-medium uppercase tracking-wider animate-pulse">Running semantic pipeline...</p>
-              </div>
-            ) : filteredMatches.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-20 border border-dashed border-white/5 rounded-2xl bg-[#090f1d]/20 text-center px-6">
-                <Search className="h-7 w-7 text-slate-600 mb-4 animate-bounce" />
-                <p className="text-slate-400 text-sm font-semibold tracking-wide">No precise matched assets</p>
-                <p className="text-[10px] text-slate-500 mt-1 max-w-xs font-medium">Try increasing travel limit parameters or focus criteria toggles.</p>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {filteredMatches.map((match) => (
-                  <div
-                    key={match.id}
-                    className="glass-panel rounded-2xl p-6 border border-white/5 hover:border-brand-indigo/25 hover:shadow-brand-indigo/10 transition-all duration-300 relative flex flex-col justify-between group cursor-pointer"
-                  >
-                    <div className="flex justify-between items-start gap-4">
-                      
-                      <div className="space-y-3">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-brand-purple/10 border border-brand-purple/20 text-brand-purple">
-                            {match.type}
-                          </span>
-                          <span className="text-[9px] font-semibold text-slate-500">
-                            {match.timing}
-                          </span>
-                        </div>
-
-                        <h3 className="text-base font-bold text-white tracking-wide leading-snug group-hover:text-brand-blue transition-colors">
-                          {match.title}
-                        </h3>
-                        
-                        <p className="text-xs text-slate-400 font-normal leading-relaxed max-w-md">
-                          {match.description}
-                        </p>
-                      </div>
-
-                      {/* Score Dial Badge */}
-                      <div className="relative flex-shrink-0 h-12 w-12 rounded-full border border-brand-purple/20 bg-brand-purple/5 flex flex-col items-center justify-center group-hover:border-brand-blue/30 group-hover:bg-brand-blue/5 transition-all">
-                        <span className="text-xs font-mono font-extrabold text-brand-purple group-hover:text-brand-blue transition-colors leading-none">
-                          {match.matchScore}%
-                        </span>
-                        <span className="text-[7px] text-slate-500 font-bold uppercase mt-0.5">Match</span>
-                      </div>
-
-                    </div>
-
-                    {/* Specs Bottom bar */}
-                    <div className="mt-5 pt-4 border-t border-white/5 flex items-center justify-between text-xs text-slate-400">
-                      
-                      <div className="flex items-center gap-2 font-medium">
-                        <MapPin className="h-4 w-4 text-slate-500" />
-                        <span>{match.travelTime} mins away</span>
-                      </div>
-
-                      <div className="flex items-center gap-1.5">
-                        {match.techBadges.map((badge) => (
-                          <span
-                            key={badge}
-                            className="text-[9px] bg-slate-900 border border-white/5 text-slate-300 font-mono px-2 py-0.5 rounded"
-                          >
-                            {badge}
-                          </span>
-                        ))}
-                        <button className="text-slate-500 hover:text-brand-blue transition-colors ml-2">
-                          <Bookmark className="h-4.5 w-4.5" />
-                        </button>
-                      </div>
-
-                    </div>
-
-                  </div>
-                ))}
-              </div>
-            )}
-
-          </div>
-
-          {/* RIGHT SUB-COLUMN: Pune Pulse Trends */}
-          <div className="lg:col-span-3 space-y-6">
-            
-            <div className="glass-panel rounded-2xl p-5 border border-white/5 space-y-4">
-              
-              <div className="space-y-0.5">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-300 block">
-                  Pune Pulse
-                </span>
-                <span className="text-[9px] font-medium text-slate-500 tracking-wide block">
-                  Based on local dev activity in the last 48h.
-                </span>
-              </div>
-
-              <div className="space-y-3 pt-2 border-t border-white/5">
-                {[
-                  { num: "01", name: "GenAI Agents", trending: "up" },
-                  { num: "02", name: "Rust Web Servers", trending: "up" },
-                  { num: "03", name: "Solana Smart Contracts", trending: "neutral" },
-                  { num: "04", name: "React Compiler", trending: "up" }
-                ].map((trend) => (
-                  <div key={trend.num} className="flex items-center justify-between py-1 text-xs font-medium">
-                    <div className="flex items-center gap-2.5">
-                      <span className="font-mono text-slate-500 font-bold">{trend.num}</span>
-                      <span className="text-slate-200 tracking-wide font-semibold">{trend.name}</span>
-                    </div>
-
-                    {/* Trend indicator */}
-                    {trend.trending === "up" ? (
-                      <TrendingUp className="h-4 w-4 text-brand-emerald" />
-                    ) : (
-                      <span className="text-slate-600 font-extrabold px-1">—</span>
-                    )}
-                  </div>
-                ))}
-              </div>
-
-            </div>
-
-          </div>
-
+      {/* Real Analytics Summary */}
+      <section aria-label="Platform opportunity metrics" className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="rounded-2xl border border-white/5 bg-[#090e19] p-5">
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Records</p>
+          <p className="mt-2 text-3xl font-extrabold text-white">
+            {analyticsQuery.isPending ? "…" : overview ? overview.total_events : "—"}
+          </p>
         </div>
+        <div className="rounded-2xl border border-white/5 bg-[#090e19] p-5">
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Published Opportunities</p>
+          <p className="mt-2 text-3xl font-extrabold text-brand-emerald">
+            {analyticsQuery.isPending ? "…" : overview ? overview.published_events : "—"}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-white/5 bg-[#090e19] p-5">
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Deadlines (Next 7 Days)</p>
+          <p className="mt-2 text-3xl font-extrabold text-amber-300">
+            {analyticsQuery.isPending ? "…" : overview ? overview.upcoming_deadlines_7d : "—"}
+          </p>
+        </div>
+      </section>
 
-      </div>
-    </>
+      {overview && (overview.events_by_category.length > 0 || overview.events_by_city.length > 0) && (
+        <section aria-label="Distribution breakdown" className="grid gap-4 md:grid-cols-2">
+          <div className="rounded-2xl border border-white/5 bg-[#090e19] p-5">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">By Category</h2>
+            <ul className="mt-3 space-y-2 text-sm">
+              {overview.events_by_category.map((b) => (
+                <li key={b.label} className="flex items-center justify-between text-slate-300">
+                  <span>{b.label}</span>
+                  <span className="font-mono text-xs text-brand-blue">{b.count}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="rounded-2xl border border-white/5 bg-[#090e19] p-5">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">By City</h2>
+            <ul className="mt-3 space-y-2 text-sm">
+              {overview.events_by_city.map((b) => (
+                <li key={b.label} className="flex items-center justify-between text-slate-300">
+                  <span>{b.label}</span>
+                  <span className="font-mono text-xs text-brand-blue">{b.count}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      )}
+
+      {/* Real Search Form */}
+      <section aria-label="Search opportunities" className="space-y-3 rounded-2xl border border-white/5 bg-[#090e19] p-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="relative sm:col-span-2">
+            <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
+            <input
+              type="search"
+              aria-label="Search keyword"
+              placeholder="Search title, description, organizer, venue…"
+              value={queryInput}
+              onChange={(e) => setQueryInput(e.target.value)}
+              className="w-full rounded-xl border border-white/5 bg-[#070a13] py-2.5 pl-10 pr-4 text-sm text-slate-200 outline-none placeholder:text-slate-500 focus:border-brand-blue/30"
+            />
+          </div>
+          <input
+            type="text"
+            aria-label="City filter"
+            placeholder="City (e.g. Pune)"
+            value={city}
+            onChange={(e) => { setCity(e.target.value); setPage(1); }}
+            className="rounded-xl border border-white/5 bg-[#070a13] px-3 py-2.5 text-sm text-slate-200 outline-none placeholder:text-slate-500 focus:border-brand-blue/30"
+          />
+          <input
+            type="text"
+            aria-label="Category filter"
+            placeholder="Category (e.g. Hackathon)"
+            value={category}
+            onChange={(e) => { setCategory(e.target.value); setPage(1); }}
+            className="rounded-xl border border-white/5 bg-[#070a13] px-3 py-2.5 text-sm text-slate-200 outline-none placeholder:text-slate-500 focus:border-brand-blue/30"
+          />
+          <input
+            type="text"
+            aria-label="Tag filter"
+            placeholder="Exact tag (e.g. AI)"
+            value={tag}
+            onChange={(e) => { setTag(e.target.value); setPage(1); }}
+            className="rounded-xl border border-white/5 bg-[#070a13] px-3 py-2.5 text-sm text-slate-200 outline-none placeholder:text-slate-500 focus:border-brand-blue/30"
+          />
+          <select
+            aria-label="Format filter"
+            value={format}
+            onChange={(e) => { setFormat(e.target.value as typeof format); setPage(1); }}
+            className="rounded-xl border border-white/10 bg-[#070a13] px-3 py-2.5 text-sm text-slate-200 outline-none focus:border-brand-blue/40"
+          >
+            <option value="">All formats</option>
+            <option value="online">Online</option>
+            <option value="offline">Offline</option>
+            <option value="hybrid">Hybrid</option>
+          </select>
+          <select
+            aria-label="Difficulty filter"
+            value={difficulty}
+            onChange={(e) => { setDifficulty(e.target.value as typeof difficulty); setPage(1); }}
+            className="rounded-xl border border-white/10 bg-[#070a13] px-3 py-2.5 text-sm text-slate-200 outline-none focus:border-brand-blue/40"
+          >
+            <option value="">All difficulties</option>
+            <option value="beginner">Beginner</option>
+            <option value="intermediate">Intermediate</option>
+            <option value="advanced">Advanced</option>
+            <option value="all_levels">All levels</option>
+          </select>
+          <select
+            aria-label="Sort results"
+            value={sortBy}
+            onChange={(e) => { setSortBy(e.target.value as NonNullable<SearchParams["sort_by"]>); setPage(1); }}
+            className="rounded-xl border border-white/10 bg-[#070a13] px-3 py-2.5 text-sm text-slate-200 outline-none focus:border-brand-blue/40"
+          >
+            <option value="start_date">Sort: Start date</option>
+            <option value="registration_deadline">Sort: Deadline</option>
+            <option value="published_at">Sort: Published</option>
+            <option value="title">Sort: Title</option>
+          </select>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-300">
+            <input
+              type="checkbox"
+              checked={hasPrize}
+              onChange={(e) => { setHasPrize(e.target.checked); setPage(1); }}
+              className="rounded border-white/20 bg-[#070a13]"
+            />
+            Has prize pool only
+          </label>
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="text-xs font-bold uppercase tracking-wider text-brand-blue hover:text-brand-purple"
+          >
+            Clear filters
+          </button>
+        </div>
+      </section>
+
+      {/* Results */}
+      {searchQuery.isPending && (
+        <div className="grid gap-4 md:grid-cols-2" role="status" aria-label="Loading search results">
+          {[0, 1, 2, 3].map((idx) => (
+            <div key={idx} className="h-40 animate-pulse rounded-2xl border border-white/5 bg-white/[0.03]" />
+          ))}
+        </div>
+      )}
+
+      {searchQuery.isError && (
+        <div role="alert" className="rounded-2xl border border-red-400/20 bg-red-950/20 p-8 text-center">
+          <h2 className="font-semibold text-white">Search failed</h2>
+          <p className="mt-2 text-sm text-slate-400">
+            {(searchQuery.error as { message?: string })?.message || "Please try again shortly."}
+          </p>
+          <button
+            type="button"
+            onClick={() => void searchQuery.refetch()}
+            className="mt-5 inline-flex items-center gap-2 rounded-lg border border-white/10 px-4 py-2 text-sm font-semibold text-slate-200 hover:border-brand-blue/40"
+          >
+            <RotateCw className="h-4 w-4" aria-hidden="true" /> Try again
+          </button>
+        </div>
+      )}
+
+      {searchQuery.data && events.length === 0 && (
+        <div role="status" className="rounded-2xl border border-white/5 bg-[#090e19] p-12 text-center">
+          <h2 className="text-lg font-semibold text-white">No matching events found</h2>
+          <p className="mt-2 text-sm text-slate-400">Try broadening your search terms or clearing filters.</p>
+        </div>
+      )}
+
+      {searchQuery.data && events.length > 0 && (
+        <section aria-label="Search results" className="space-y-4">
+          <p className="text-xs text-slate-500">
+            {pagination?.total ?? events.length} matching events · Engine: {searchQuery.data.engine} · Page {pagination?.page ?? page}
+          </p>
+          <div className="grid gap-4 md:grid-cols-2">
+            {events.map((ev) => (
+              <article key={ev.id} className="flex flex-col rounded-2xl border border-white/5 bg-[#090e19] p-5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded border border-brand-blue/20 bg-brand-blue/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-blue">
+                    {ev.category}
+                  </span>
+                  <span className="rounded border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-300">
+                    {ev.format}
+                  </span>
+                </div>
+                <h2 className="mt-3 text-base font-bold text-white">{ev.title}</h2>
+                {ev.description && <p className="mt-2 line-clamp-2 text-sm text-slate-400">{ev.description}</p>}
+                <dl className="mt-3 flex flex-wrap gap-4 text-xs text-slate-400">
+                  {ev.start_date && (
+                    <span className="inline-flex items-center gap-1">
+                      <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" /> {ev.start_date}
+                    </span>
+                  )}
+                  {(ev.city || ev.venue) && (
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin className="h-3.5 w-3.5" aria-hidden="true" /> {ev.city || ev.venue}
+                    </span>
+                  )}
+                  {ev.prize_pool && (
+                    <span className="inline-flex items-center gap-1 text-amber-300">
+                      <Trophy className="h-3.5 w-3.5" aria-hidden="true" /> {ev.prize_pool}
+                    </span>
+                  )}
+                </dl>
+                <Link
+                  href={`/events/${encodeURIComponent(ev.id)}`}
+                  className="mt-4 inline-flex text-xs font-bold uppercase tracking-wider text-brand-blue hover:text-brand-purple"
+                >
+                  View details →
+                </Link>
+              </article>
+            ))}
+          </div>
+          {pagination && (
+            <nav className="flex items-center justify-between border-t border-white/5 pt-4" aria-label="Search pagination">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="rounded-lg border border-white/10 px-3 py-1.5 text-xs font-semibold text-slate-300 disabled:opacity-40"
+              >
+                Previous
+              </button>
+              <span className="text-xs text-slate-500">Page {pagination.page}</span>
+              <button
+                type="button"
+                disabled={!pagination.has_next}
+                onClick={() => setPage((p) => p + 1)}
+                className="rounded-lg border border-white/10 px-3 py-1.5 text-xs font-semibold text-slate-300 disabled:opacity-40"
+              >
+                Next
+              </button>
+            </nav>
+          )}
+        </section>
+      )}
+    </div>
   );
 }

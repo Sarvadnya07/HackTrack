@@ -18,6 +18,9 @@ import type {
   NotificationListApiResponse,
   NotificationPriority,
   NotificationUnreadCountResponse,
+  NotificationPreferences,
+  AnalyticsOverviewResponse,
+  AnalyticsOpsResponse,
   Internship,
   ChatMessage,
   ActivityItem,
@@ -355,6 +358,51 @@ export const notificationsApi = {
   remove: async (id: string): Promise<void> => {
     return apiRequest<void>(`/notifications/${requireEventId(id)}`, {
       method: "DELETE",
+    });
+  },
+
+  getPreferences: async (): Promise<NotificationPreferences> => {
+    return apiRequest<NotificationPreferences>("/notifications/preferences");
+  },
+
+  updatePreferences: async (
+    prefs: Partial<NotificationPreferences>,
+  ): Promise<NotificationPreferences> => {
+    return apiRequest<NotificationPreferences>("/notifications/preferences", {
+      method: "PATCH",
+      body: JSON.stringify(prefs),
+    });
+  },
+};
+
+// ─── Analytics API ────────────────────────────────────────────
+
+export type AnalyticsEventType =
+  | "event_view"
+  | "search"
+  | "bookmark_add"
+  | "bookmark_remove"
+  | "recommendation_click"
+  | "notification_read"
+  | "ai_chat";
+
+export const analyticsApi = {
+  overview: async (): Promise<AnalyticsOverviewResponse> => {
+    return apiRequest<AnalyticsOverviewResponse>("/analytics/overview");
+  },
+
+  ops: async (): Promise<AnalyticsOpsResponse> => {
+    return apiRequest<AnalyticsOpsResponse>("/analytics/ops");
+  },
+
+  track: async (
+    event_type: AnalyticsEventType,
+    related_event_id?: string | null,
+    meta?: Record<string, string | number | boolean | null>,
+  ): Promise<void> => {
+    await apiRequest<{ status: string }>("/analytics/events", {
+      method: "POST",
+      body: JSON.stringify({ event_type, related_event_id: related_event_id ?? null, meta: meta ?? {} }),
     });
   },
 };

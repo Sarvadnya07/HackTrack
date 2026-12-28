@@ -309,3 +309,45 @@ export interface NotificationListApiResponse {
 export interface NotificationUnreadCountResponse {
   unread_count: number;
 }
+
+/** Backend GET/PATCH /notifications/preferences contract. */
+export interface NotificationPreferences {
+  deadline_reminders: boolean;
+  new_recommendations: boolean;
+  saved_event_updates: boolean;
+  email_enabled: boolean;
+  telegram_enabled: boolean;
+}
+
+/** Backend GET /analytics/overview contract. */
+export interface AnalyticsCountBucket {
+  label: string;
+  count: number;
+}
+
+export interface AnalyticsOverviewResponse {
+  total_events: number;
+  published_events: number;
+  upcoming_deadlines_7d: number;
+  events_by_category: AnalyticsCountBucket[];
+  events_by_city: AnalyticsCountBucket[];
+  events_by_format: AnalyticsCountBucket[];
+  computed_at: string;
+}
+
+export interface JobRunSummary {
+  id: string;
+  job_name: string;
+  status: "running" | "succeeded" | "failed" | "timed_out";
+  attempts: number;
+  started_at: string;
+  finished_at: string | null;
+  duration_ms: number | null;
+  summary: Record<string, unknown> | null;
+}
+
+export interface AnalyticsOpsResponse {
+  recent_job_runs: JobRunSummary[];
+  activity_counts_7d: AnalyticsCountBucket[];
+  computed_at: string;
+}

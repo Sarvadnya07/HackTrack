@@ -82,11 +82,9 @@ services:
         condition: service_healthy
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
-  # ── Celery Worker (Optional — Not Yet Implemented) ──────────
-  # Opt-in under the "worker" profile because app.workers.celery_app does not
-  # exist yet (all files under backend/app/workers/ are currently empty stubs
-  # and no task producers exist). Default `docker compose up` skips this
-  # service to avoid a crash loop until a real Celery app and tasks are built.
+  # ── Background Scheduler Worker ──────────────────────────────
+  # Opt-in under the "worker" profile. Executes durable scheduled jobs
+  # (stale events, deadline reminders, saved-event alerts, recommendations).
   worker:
     profiles: ["worker"]
     build:
@@ -108,7 +106,7 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    command: celery -A app.workers.celery_app worker --loglevel=info --concurrency=4
+    command: python -m app.workers.scheduler --daemon --interval-seconds 3600
 
   # ── Next.js Frontend ──────────────────────────────────────────
   frontend:
