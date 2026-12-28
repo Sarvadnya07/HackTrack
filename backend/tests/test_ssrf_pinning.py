@@ -230,4 +230,4 @@ def test_fetch_text_pins_ip_and_blocks_redirect_to_private_dns(monkeypatch):
 
     with pytest.raises(ValueError, match="non-public IP"):
         asyncio.run(scraper.fetch_text("https://calendar.example.org/redirect"))
-    assert "metadata.example.org" in dns_calls
+    assert dns_calls == ["calendar.example.org", "calendar.example.org", "metadata.example.org"]
