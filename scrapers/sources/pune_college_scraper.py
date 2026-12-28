@@ -6,8 +6,6 @@ import json
 import logging
 import re
 
-import httpx
-
 from pipelines.cleaning.html_cleaner import clean_html, normalize_text
 from scrapers.common.base_scraper import BaseScraper, RawEvent
 
@@ -121,25 +119,21 @@ class PuneCollegeJsonLdScraper(BaseScraper):
         if not self.page_urls:
             return []
         collected: list[RawEvent] = []
-        headers = {"User-Agent": self.user_agent, "Accept": "text/html"}
-        async with httpx.AsyncClient(timeout=self.timeout_seconds, headers=headers, follow_redirects=True) as client:
-            for url in self.page_urls:
-                if len(collected) >= limit:
-                    break
-                if not await self._is_allowed_by_robots(client, url):
-                    logger.warning("Scraper %s blocked by robots.txt for %s", self.source_name, url)
-                    continue
-                await self._respect_rate_limit()
-                try:
-                    resp = await client.get(url)
-                    resp.raise_for_status()
-                    collected.extend(parse_json_ld_events(resp.text, source_name=self.source_name, base_url=url))
-                except Exception as exc:  # noqa: BLE001 - isolate failing college source
-                    logger.warning(
-                        "Scraper %s failed to fetch or parse %s: %s",
-                        self.source_name,
-                        url,
-                        type(exc).__name__,
-                    )
-                    continue
+        for url in self.page_urls:
+            if len(collected) >= limit:
+                break
+            try:
+                body = await self.fetch_text(url, accept="text/html")
+                collected.extend(parse_json_ld_events(body, source_name=self.source_name, base_url=url))
+            except PermissionError:
+                logger.warning("Scraper %s blocked by robots.txt for %s", self.source_name, url)
+                continue
+            except Exception as exc:  # noqa: BLE001 - isolate failing college source
+                logger.warning(
+                    "Scraper %s failed to fetch or parse %s: %s",
+                    self.source_name,
+                    url,
+                    type(exc).__name__,
+                )
+                continue
         return collected[:limit]

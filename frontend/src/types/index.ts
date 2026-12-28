@@ -352,6 +352,21 @@ export interface AnalyticsOpsResponse {
   computed_at: string;
 }
 
+/** Backend GET /admin/audit-logs response contract. */
+export interface AdminAuditLogRecord {
+  id: string;
+  actor_label: string | null;
+  action: string;
+  target_type: string;
+  target_id: string | null;
+  created_at: string;
+}
+
+export interface AdminAuditLogListResponse {
+  data: AdminAuditLogRecord[];
+  total: number;
+}
+
 /** Backend GET /analytics/sources item contract. */
 export interface SourceCatalogItem {
   name: string;

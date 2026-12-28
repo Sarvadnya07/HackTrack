@@ -86,6 +86,7 @@ test("shows a loading state, blocks repeated submission, and returns a safe serv
   const pending = page.getByRole("button", { name: "Signing in..." });
   await expect(pending).toBeDisabled();
   await expect(pending).toHaveAttribute("aria-busy", "true");
+  await expect.poll(() => loginRequests).toBe(1);
 
   await page.evaluate(() => document.querySelector<HTMLButtonElement>('button[type="submit"]')?.click());
   expect(loginRequests).toBe(1);

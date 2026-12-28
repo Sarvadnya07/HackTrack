@@ -259,3 +259,23 @@ def test_location_normalization_extended_pune_and_maharashtra():
         assert res.state == "Maharashtra"
         assert res.country == "India"
         assert not hasattr(res, "latitude")
+
+
+def test_ingest_devpost_job_enforces_blocked_policy(monkeypatch):
+    from app.workers import jobs
+    import scrapers.registry as registry
+
+    called = False
+
+    def _should_not_be_called(name: str):
+        nonlocal called
+        called = True
+        raise AssertionError(f"get_scraper({name!r}) must not be called for blocked source")
+
+    monkeypatch.setattr(registry, "get_scraper", _should_not_be_called)
+    result = asyncio.run(jobs.ingest_devpost_job(db=None))  # type: ignore[arg-type]
+    assert called is False
+    assert result["source"] == "devpost"
+    assert result["status"] == "blocked_by_policy:blocked"
+    assert result["total_input"] == 0
+    assert result["inserted"] == 0

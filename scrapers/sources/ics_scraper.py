@@ -8,8 +8,6 @@ import re
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-import httpx
-
 from pipelines.cleaning.html_cleaner import normalize_text
 from scrapers.common.base_scraper import BaseScraper, RawEvent, validate_public_http_url
 
@@ -288,35 +286,31 @@ class IcsFeedScraper(BaseScraper):
         if not self.feed_urls:
             return []
         collected: list[RawEvent] = []
-        headers = {"User-Agent": self.user_agent, "Accept": "text/calendar, text/plain;q=0.9"}
-        async with httpx.AsyncClient(timeout=self.timeout_seconds, headers=headers, follow_redirects=True) as client:
-            for url in self.feed_urls:
-                if len(collected) >= limit:
-                    break
-                try:
-                    validate_public_http_url(url, resolve_dns=True)
-                except ValueError as exc:
-                    logger.warning(
-                        "Scraper %s rejected unsafe URL %s: %s",
-                        self.source_name,
-                        url,
-                        type(exc).__name__,
-                    )
-                    continue
-                if not await self._is_allowed_by_robots(client, url):
-                    logger.warning("Scraper %s blocked by robots.txt for %s", self.source_name, url)
-                    continue
-                await self._respect_rate_limit()
-                try:
-                    resp = await client.get(url)
-                    resp.raise_for_status()
-                    collected.extend(parse_ics_events(resp.text, source_name=self.source_name, base_url=url))
-                except Exception as exc:  # noqa: BLE001 - isolate failing ICS feed
-                    logger.warning(
-                        "Scraper %s failed to fetch or parse %s: %s",
-                        self.source_name,
-                        url,
-                        type(exc).__name__,
-                    )
-                    continue
+        for url in self.feed_urls:
+            if len(collected) >= limit:
+                break
+            try:
+                validate_public_http_url(url, resolve_dns=True)
+            except ValueError as exc:
+                logger.warning(
+                    "Scraper %s rejected unsafe URL %s: %s",
+                    self.source_name,
+                    url,
+                    type(exc).__name__,
+                )
+                continue
+            try:
+                body = await self.fetch_text(url, accept="text/calendar, text/plain;q=0.9")
+                collected.extend(parse_ics_events(body, source_name=self.source_name, base_url=url))
+            except PermissionError:
+                logger.warning("Scraper %s blocked by robots.txt for %s", self.source_name, url)
+                continue
+            except Exception as exc:  # noqa: BLE001 - isolate failing ICS feed
+                logger.warning(
+                    "Scraper %s failed to fetch or parse %s: %s",
+                    self.source_name,
+                    url,
+                    type(exc).__name__,
+                )
+                continue
         return collected[:limit]

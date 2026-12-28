@@ -21,6 +21,7 @@ import type {
   NotificationPreferences,
   AnalyticsOverviewResponse,
   AnalyticsOpsResponse,
+  AdminAuditLogListResponse,
   SourceCatalogItem,
   EventSubmissionRecord,
   EventSubmissionListResponse,
@@ -395,6 +396,15 @@ export type AnalyticsEventType =
 export async function getSourceCatalog(): Promise<SourceCatalogItem[]> {
   return apiRequest<SourceCatalogItem[]>("/analytics/sources");
 }
+
+export const adminApi = {
+  auditLogs: async (limit = 25): Promise<AdminAuditLogListResponse> => {
+    return apiRequest<AdminAuditLogListResponse>(`/admin/audit-logs?limit=${encodeURIComponent(String(limit))}`);
+  },
+  sources: async (): Promise<SourceCatalogItem[]> => {
+    return apiRequest<SourceCatalogItem[]>("/admin/sources");
+  },
+};
 
 export const analyticsApi = {
   overview: async (): Promise<AnalyticsOverviewResponse> => {

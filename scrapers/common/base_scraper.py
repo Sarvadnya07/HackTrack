@@ -178,9 +178,16 @@ class BaseScraper(ABC):
             self._robots_cache[origin] = parser
         return self._robots_cache[origin].can_fetch(self.user_agent, url)
 
-    async def fetch_json(self, url: str, *, params: dict | None = None, max_redirects: int = 3) -> dict | list:
+    async def _fetch_pinned(
+        self,
+        url: str,
+        *,
+        accept: str,
+        params: dict | None = None,
+        max_redirects: int = 3,
+    ) -> httpx.Response:
         _, initial_ips = resolve_and_validate_public_url(url)
-        headers = {"User-Agent": self.user_agent, "Accept": "application/json"}
+        headers = {"User-Agent": self.user_agent, "Accept": accept}
         last_error: Exception | None = None
         async with httpx.AsyncClient(
             timeout=self.timeout_seconds,
@@ -215,7 +222,7 @@ class BaseScraper(ABC):
                             current_params = None
                             continue
                         response.raise_for_status()
-                        return response.json()
+                        return response
                     raise ValueError(f"Too many redirects fetching {url}")
                 except ValueError:
                     raise
@@ -231,6 +238,25 @@ class BaseScraper(ABC):
                     if attempt < self.max_retries:
                         await asyncio.sleep(0.5 * (attempt + 1))
         raise RuntimeError(f"Failed to fetch {url} after {self.max_retries + 1} attempts") from last_error
+
+    async def fetch_json(self, url: str, *, params: dict | None = None, max_redirects: int = 3) -> dict | list:
+        response = await self._fetch_pinned(
+            url,
+            accept="application/json",
+            params=params,
+            max_redirects=max_redirects,
+        )
+        return response.json()
+
+    async def fetch_text(
+        self,
+        url: str,
+        *,
+        accept: str = "text/html, text/plain;q=0.9",
+        max_redirects: int = 3,
+    ) -> str:
+        response = await self._fetch_pinned(url, accept=accept, max_redirects=max_redirects)
+        return response.text
 
     @abstractmethod
     async def fetch_events(self, *, limit: int = 20) -> list[RawEvent]:

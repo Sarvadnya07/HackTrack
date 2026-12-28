@@ -1,8 +1,8 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, Clock, Database, RotateCw, Server } from "lucide-react";
-import { analyticsApi, getSourceCatalog, submissionsApi } from "@/services/api";
+import { Activity, Clock, Database, RotateCw, Server, ShieldCheck } from "lucide-react";
+import { adminApi, analyticsApi, getSourceCatalog, submissionsApi } from "@/services/api";
 import type { JobRunSummary } from "@/types";
 
 function statusClass(status: string): string {
@@ -67,6 +67,11 @@ export default function AdminOverviewPage() {
     queryFn: () => submissionsApi.listAdmin("pending"),
   });
 
+  const auditLogsQuery = useQuery({
+    queryKey: ["admin", "audit-logs"],
+    queryFn: () => adminApi.auditLogs(20),
+  });
+
   const reviewMutation = useMutation({
     mutationFn: ({ id, action, note }: { id: string; action: "approve" | "reject" | "request_changes"; note?: string }) =>
       submissionsApi.review(id, action, note),
@@ -82,6 +87,7 @@ export default function AdminOverviewPage() {
   const jobRuns = ops?.recent_job_runs ?? [];
   const activity = ops?.activity_counts_7d ?? [];
   const pendingSubs = pendingSubsQuery.data?.data ?? [];
+  const auditLogs = auditLogsQuery.data?.data ?? [];
 
   return (
     <div className="space-y-6">
@@ -101,6 +107,7 @@ export default function AdminOverviewPage() {
             void opsQuery.refetch();
             void overviewQuery.refetch();
             void sourcesQuery.refetch();
+            void auditLogsQuery.refetch();
           }}
           className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-[#090e19] px-3 py-2 text-xs font-semibold text-slate-200 hover:border-brand-blue/40"
         >
@@ -385,6 +392,60 @@ export default function AdminOverviewPage() {
               </li>
             ))}
           </ul>
+        )}
+      </section>
+
+      {/* Admin Audit Logs */}
+      <section aria-label="Admin audit logs" className="rounded-2xl border border-white/5 bg-[#090e19] p-5">
+        <div className="flex items-center justify-between">
+          <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">
+            <ShieldCheck className="h-4 w-4 text-brand-emerald" aria-hidden="true" /> Admin Audit Logs
+          </h2>
+          {auditLogsQuery.data && (
+            <span className="text-xs text-slate-500">{auditLogsQuery.data.total} total</span>
+          )}
+        </div>
+        {auditLogsQuery.isPending && (
+          <div className="mt-3 space-y-2" role="status" aria-label="Loading audit logs">
+            {[0, 1].map((i) => (
+              <div key={i} className="h-9 animate-pulse rounded-lg bg-white/[0.03]" />
+            ))}
+          </div>
+        )}
+        {auditLogsQuery.isError && (
+          <p role="alert" className="mt-3 text-xs text-red-300">
+            {(auditLogsQuery.error as { message?: string })?.message || "Audit logs could not be loaded."}
+          </p>
+        )}
+        {auditLogsQuery.data && auditLogs.length === 0 && (
+          <p className="mt-3 text-sm text-slate-500">No admin audit events recorded yet.</p>
+        )}
+        {auditLogs.length > 0 && (
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[600px] text-left text-xs">
+              <thead>
+                <tr className="border-b border-white/5 text-slate-500">
+                  <th className="pb-2 pr-4 font-semibold uppercase tracking-wider">Action</th>
+                  <th className="pb-2 pr-4 font-semibold uppercase tracking-wider">Actor</th>
+                  <th className="pb-2 pr-4 font-semibold uppercase tracking-wider">Target</th>
+                  <th className="pb-2 font-semibold uppercase tracking-wider">Timestamp</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5">
+                {auditLogs.map((entry) => (
+                  <tr key={entry.id} className="text-slate-300">
+                    <td className="py-2.5 pr-4 font-mono text-white">{entry.action}</td>
+                    <td className="py-2.5 pr-4 text-slate-300">{entry.actor_label || "system"}</td>
+                    <td className="py-2.5 pr-4 font-mono text-[11px] text-slate-400">
+                      {entry.target_type}
+                      {entry.target_id ? `:${entry.target_id.slice(0, 8)}` : ""}
+                    </td>
+                    <td className="py-2.5 text-slate-400">{formatTs(entry.created_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
     </div>

@@ -193,3 +193,66 @@ def test_admin_users_returns_503_on_db_outage_and_timeout_without_leaking_detail
     with TestClient(app, raise_server_exceptions=False) as client:
         response = client.get("/admin/users")
     assert response.status_code == 500
+
+
+def test_admin_sources_enforces_rbac_and_returns_catalog(admin_client):
+    app, users = admin_client
+    with TestClient(app) as client:
+        assert client.get("/admin/sources").status_code == 401
+
+    request_as(app, next(user for user in users if user.role == "user"))
+    with TestClient(app) as client:
+        assert client.get("/admin/sources").status_code == 403
+
+    request_as(app, next(user for user in users if user.role == "admin"))
+    with TestClient(app) as client:
+        response = client.get("/admin/sources")
+    assert response.status_code == 200
+    assert response.headers.get("cache-control") == "no-store"
+    names = {item["name"] for item in response.json()}
+    assert {"kaggle", "devpost", "townscript", "pune_college", "ics_feed", "unstop"}.issubset(names)
+
+
+def test_admin_audit_logs_enforces_rbac_and_returns_entries(admin_client):
+    app, users = admin_client
+    audit_row = type("AuditRow", (), {})()
+    audit_row.id = uuid.uuid4()
+    audit_row.actor_label = "admin@hacktrack-qa.com"
+    audit_row.action = "submission.approve"
+    audit_row.target_type = "event_submission"
+    audit_row.target_id = uuid.uuid4()
+    audit_row.created_at = datetime.now(timezone.utc)
+
+    class AuditDb:
+        async def execute(self, statement):
+            sql = str(statement).lower()
+            if "count(" in sql:
+                return Result(value=1)
+            if "from admin_audit_logs" in sql:
+                return Result(rows=[audit_row])
+            params = statement.compile().params
+            user_id = next((find_uuid(value) for value in params.values() if find_uuid(value)), None)
+            return Result(value=next((user for user in users if user.id == user_id), None))
+
+    async def override_audit_db():
+        yield AuditDb()
+
+    app.dependency_overrides[get_db] = override_audit_db
+
+    with TestClient(app) as client:
+        assert client.get("/admin/audit-logs").status_code == 401
+
+    request_as(app, next(user for user in users if user.role == "user"))
+    with TestClient(app) as client:
+        assert client.get("/admin/audit-logs").status_code == 403
+
+    request_as(app, next(user for user in users if user.role == "admin"))
+    with TestClient(app) as client:
+        response = client.get("/admin/audit-logs?limit=10")
+    assert response.status_code == 200
+    assert response.headers.get("cache-control") == "no-store"
+    body = response.json()
+    assert body["total"] == 1
+    assert len(body["data"]) == 1
+    assert body["data"][0]["action"] == "submission.approve"
+    assert body["data"][0]["actor_label"] == "admin@hacktrack-qa.com"

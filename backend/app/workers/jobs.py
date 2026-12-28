@@ -57,7 +57,20 @@ async def detect_stale_events_job(db: AsyncSession) -> dict:
 
 
 async def ingest_devpost_job(db: AsyncSession) -> dict:
-    """Fetch public Devpost hackathons, normalize, deduplicate, and upsert into Postgres."""
+    """Enforce source authorization policy before attempting Devpost ingestion."""
+    from scrapers.registry import get_source_metadata
+
+    meta = get_source_metadata("devpost")
+    if meta.policy_status != "approved" or not meta.enabled_by_default:
+        return {
+            "source": "devpost",
+            "status": f"blocked_by_policy:{meta.policy_status}",
+            "total_input": 0,
+            "inserted": 0,
+            "updated": 0,
+            "failed": 0,
+        }
+
     from pipelines.storage.postgres_writer import upsert_events
     from scrapers.registry import get_scraper
     from scrapers.sources.devpost_scraper import normalize_raw_event
@@ -68,6 +81,7 @@ async def ingest_devpost_job(db: AsyncSession) -> dict:
     report = await upsert_events(db, normalized)
     return {
         "source": "devpost",
+        "status": "ok",
         "total_input": report.total_input,
         "inserted": report.inserted,
         "updated": report.updated,

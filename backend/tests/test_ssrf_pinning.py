@@ -186,3 +186,48 @@ def test_fetch_json_blocks_redirect_to_private_dns_before_request(monkeypatch):
     assert dns_calls == ["public.example.com", "internal.example.com"]
     assert len(captured_requests) == 2
     assert all(req.url.host == "93.184.216.34" for req in captured_requests)
+
+
+def test_fetch_text_pins_ip_and_blocks_redirect_to_private_dns(monkeypatch):
+    dns_calls: list[str] = []
+    captured_requests: list[httpx.Request] = []
+    client_kwargs: dict = {}
+
+    def fake_getaddrinfo(host, port, proto=0):
+        dns_calls.append(host)
+        if host == "calendar.example.org":
+            return [_addrinfo("93.184.216.34", port)]
+        if host == "metadata.example.org":
+            return [_addrinfo("169.254.169.254", port)]
+        raise socket.gaierror(f"Unexpected host: {host}")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured_requests.append(request)
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *\nAllow: /\n")
+        if request.url.path == "/events.ics":
+            return httpx.Response(200, text="BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n")
+        return httpx.Response(302, headers={"Location": "https://metadata.example.org/latest/meta-data/"})
+
+    real_async_client = httpx.AsyncClient
+    transport = httpx.MockTransport(handler)
+
+    def patched_async_client(**kwargs):
+        client_kwargs.update(kwargs)
+        return real_async_client(transport=transport, **kwargs)
+
+    monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
+    monkeypatch.setattr(httpx, "AsyncClient", patched_async_client)
+
+    scraper = _DummyScraper()
+    text = asyncio.run(scraper.fetch_text("https://calendar.example.org/events.ics", accept="text/calendar"))
+    assert "BEGIN:VCALENDAR" in text
+    assert client_kwargs["follow_redirects"] is False
+    assert client_kwargs["trust_env"] is False
+    assert all(req.url.host == "93.184.216.34" for req in captured_requests)
+    assert all(req.headers["host"] == "calendar.example.org" for req in captured_requests)
+    assert all(req.extensions.get("sni_hostname") == "calendar.example.org" for req in captured_requests)
+
+    with pytest.raises(ValueError, match="non-public IP"):
+        asyncio.run(scraper.fetch_text("https://calendar.example.org/redirect"))
+    assert "metadata.example.org" in dns_calls
