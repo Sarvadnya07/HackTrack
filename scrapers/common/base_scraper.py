@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import logging
+import socket
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from urllib.parse import urlparse
@@ -15,7 +16,13 @@ import httpx
 logger = logging.getLogger("hacktrack.scrapers")
 
 
-def validate_public_http_url(url: str) -> None:
+def _assert_public_ip(raw_ip: str, host: str) -> None:
+    addr = ipaddress.ip_address(raw_ip)
+    if addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_reserved or addr.is_unspecified:
+        raise ValueError(f"Blocked non-public IP address for {host}: {raw_ip}")
+
+
+def validate_public_http_url(url: str, *, resolve_dns: bool = False) -> None:
     """Reject non-http(s) schemes and private/loopback/link-local hosts (SSRF guard)."""
     parsed = urlparse(url)
     if parsed.scheme not in {"http", "https"} or not parsed.hostname:
@@ -24,12 +31,17 @@ def validate_public_http_url(url: str) -> None:
     if host in {"localhost", "metadata.google.internal"} or host.endswith(".local"):
         raise ValueError(f"Blocked internal hostname: {host}")
     try:
-        addr = ipaddress.ip_address(host)
-        if addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_reserved or addr.is_unspecified:
-            raise ValueError(f"Blocked non-public IP address: {host}")
-    except ValueError as exc:
-        if str(exc).startswith("Blocked non-public"):
-            raise
+        ipaddress.ip_address(host)
+    except ValueError:
+        if resolve_dns:
+            try:
+                infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), proto=socket.IPPROTO_TCP)
+            except socket.gaierror as exc:
+                raise ValueError(f"Could not resolve hostname: {host}") from exc
+            for info in infos:
+                _assert_public_ip(info[4][0], host)
+        return
+    _assert_public_ip(host, host)
 
 
 @dataclass
@@ -97,7 +109,7 @@ class BaseScraper(ABC):
         return self._robots_cache[origin].can_fetch(self.user_agent, url)
 
     async def fetch_json(self, url: str, *, params: dict | None = None) -> dict | list:
-        validate_public_http_url(url)
+        validate_public_http_url(url, resolve_dns=True)
         headers = {"User-Agent": self.user_agent, "Accept": "application/json"}
         last_error: Exception | None = None
         async with httpx.AsyncClient(timeout=self.timeout_seconds, headers=headers, follow_redirects=True) as client:
