@@ -352,6 +352,18 @@ export interface AnalyticsOpsResponse {
   computed_at: string;
 }
 
+/** Backend GET /analytics/sources item contract. */
+export interface SourceCatalogItem {
+  name: string;
+  label: string;
+  source_type: string;
+  policy_status: string;
+  enabled_by_default: boolean;
+  freshness_sla_hours: number;
+  region: string;
+  access_notes: string;
+}
+
 /** Backend /submissions contracts. */
 export type SubmissionStatus = "pending" | "approved" | "rejected" | "changes_requested";
 export type ReviewAction = "approve" | "reject" | "request_changes";

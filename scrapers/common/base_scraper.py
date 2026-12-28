@@ -8,7 +8,7 @@ import logging
 import socket
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse, urlsplit, urlunsplit
 from urllib.robotparser import RobotFileParser
 
 import httpx
@@ -16,34 +16,84 @@ import httpx
 logger = logging.getLogger("hacktrack.scrapers")
 
 
-def _assert_public_ip(raw_ip: str, host: str) -> None:
+def _assert_public_ip(raw_ip: str, host: str) -> str:
     addr = ipaddress.ip_address(raw_ip)
     if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
         addr = addr.ipv4_mapped
-    if addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_reserved or addr.is_unspecified:
+    if (
+        addr.is_private
+        or addr.is_loopback
+        or addr.is_link_local
+        or addr.is_reserved
+        or addr.is_unspecified
+        or addr.is_multicast
+    ):
         raise ValueError(f"Blocked non-public IP address for {host}: {raw_ip}")
+    return str(addr)
 
 
-def validate_public_http_url(url: str, *, resolve_dns: bool = False) -> None:
-    """Reject non-http(s) schemes and private/loopback/link-local hosts (SSRF guard)."""
+def resolve_and_validate_public_url(url: str) -> tuple[str, list[str]]:
+    """Validate URL scheme/host and resolve DNS once, rejecting any non-public IP."""
     parsed = urlparse(url)
     if parsed.scheme not in {"http", "https"} or not parsed.hostname:
         raise ValueError(f"Unsupported or invalid URL scheme: {parsed.scheme!r}")
     host = parsed.hostname.strip().lower()
-    if host in {"localhost", "metadata.google.internal"} or host.endswith(".local"):
+    check_host = host.rstrip(".")
+    if check_host in {"localhost", "metadata.google.internal"} or check_host.endswith(".local"):
         raise ValueError(f"Blocked internal hostname: {host}")
     try:
         ipaddress.ip_address(host)
     except ValueError:
-        if resolve_dns:
-            try:
-                infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), proto=socket.IPPROTO_TCP)
-            except socket.gaierror as exc:
-                raise ValueError(f"Could not resolve hostname: {host}") from exc
-            for info in infos:
-                _assert_public_ip(info[4][0], host)
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        try:
+            infos = socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)
+        except socket.gaierror as exc:
+            raise ValueError(f"Could not resolve hostname: {host}") from exc
+        if not infos:
+            raise ValueError(f"Could not resolve hostname: {host}")
+        validated_ips: list[str] = []
+        seen: set[str] = set()
+        for info in infos:
+            normalized = _assert_public_ip(info[4][0], host)
+            if normalized not in seen:
+                seen.add(normalized)
+                validated_ips.append(normalized)
+        return host, validated_ips
+    normalized_ip = _assert_public_ip(host, host)
+    return normalized_ip, [normalized_ip]
+
+
+def validate_public_http_url(url: str, *, resolve_dns: bool = False) -> None:
+    """Reject non-http(s) schemes and private/loopback/link-local hosts (SSRF guard)."""
+    if resolve_dns:
+        resolve_and_validate_public_url(url)
+        return
+    parsed = urlparse(url)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise ValueError(f"Unsupported or invalid URL scheme: {parsed.scheme!r}")
+    host = parsed.hostname.strip().lower()
+    check_host = host.rstrip(".")
+    if check_host in {"localhost", "metadata.google.internal"} or check_host.endswith(".local"):
+        raise ValueError(f"Blocked internal hostname: {host}")
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
         return
     _assert_public_ip(host, host)
+
+
+def _pin_url_to_ip(url: str, ip: str) -> tuple[str, dict[str, str], dict[str, str]]:
+    """Rewrite URL host to a pinned IP literal while preserving Host header and TLS SNI."""
+    parsed = urlsplit(url)
+    original_host = (parsed.hostname or "").strip().lower()
+    addr = ipaddress.ip_address(ip)
+    ip_literal = f"[{addr}]" if isinstance(addr, ipaddress.IPv6Address) else str(addr)
+    port = parsed.port
+    pinned_netloc = f"{ip_literal}:{port}" if port is not None else ip_literal
+    pinned_url = urlunsplit((parsed.scheme, pinned_netloc, parsed.path, parsed.query, parsed.fragment))
+    headers = {"Host": parsed.netloc}
+    extensions = {"sni_hostname": original_host} if parsed.scheme == "https" else {}
+    return pinned_url, headers, extensions
 
 
 @dataclass
@@ -94,26 +144,42 @@ class BaseScraper(ABC):
             await asyncio.sleep(self.rate_limit_seconds - elapsed)
         self._last_request_ts = loop.time()
 
-    async def _is_allowed_by_robots(self, client: httpx.AsyncClient, url: str) -> bool:
+    async def _is_allowed_by_robots(
+        self,
+        client: httpx.AsyncClient,
+        url: str,
+        *,
+        pinned_ip: str | None = None,
+    ) -> bool:
         parsed = urlparse(url)
         origin = f"{parsed.scheme}://{parsed.netloc}"
         if origin not in self._robots_cache:
             parser = RobotFileParser()
             try:
-                resp = await client.get(f"{origin}/robots.txt", timeout=5.0)
+                robots_url = f"{origin}/robots.txt"
+                if pinned_ip is None:
+                    _, validated_ips = resolve_and_validate_public_url(robots_url)
+                    pinned_ip = validated_ips[0]
+                pinned_url, req_headers, req_extensions = _pin_url_to_ip(robots_url, pinned_ip)
+                resp = await client.get(
+                    pinned_url,
+                    headers=req_headers,
+                    extensions=req_extensions,
+                    timeout=5.0,
+                )
                 if resp.status_code == 200:
                     parser.parse(resp.text.splitlines())
                 else:
                     parser.allow_all = True
+            except ValueError:
+                raise
             except Exception:  # noqa: BLE001 - fail open only for missing robots.txt
                 parser.allow_all = True
             self._robots_cache[origin] = parser
         return self._robots_cache[origin].can_fetch(self.user_agent, url)
 
     async def fetch_json(self, url: str, *, params: dict | None = None, max_redirects: int = 3) -> dict | list:
-        from urllib.parse import urljoin
-
-        validate_public_http_url(url, resolve_dns=True)
+        _, initial_ips = resolve_and_validate_public_url(url)
         headers = {"User-Agent": self.user_agent, "Accept": "application/json"}
         last_error: Exception | None = None
         async with httpx.AsyncClient(
@@ -122,16 +188,25 @@ class BaseScraper(ABC):
             follow_redirects=False,
             trust_env=False,
         ) as client:
-            if not await self._is_allowed_by_robots(client, url):
+            if not await self._is_allowed_by_robots(client, url, pinned_ip=initial_ips[0]):
                 raise PermissionError(f"Blocked by robots.txt for {url}")
             for attempt in range(self.max_retries + 1):
                 await self._respect_rate_limit()
                 current_url = url
                 current_params = params
                 try:
-                    for _hop in range(max_redirects + 1):
-                        validate_public_http_url(current_url, resolve_dns=True)
-                        response = await client.get(current_url, params=current_params)
+                    for hop in range(max_redirects + 1):
+                        if attempt == 0 and hop == 0:
+                            validated_ips = initial_ips
+                        else:
+                            _, validated_ips = resolve_and_validate_public_url(current_url)
+                        pinned_url, req_headers, req_extensions = _pin_url_to_ip(current_url, validated_ips[0])
+                        response = await client.get(
+                            pinned_url,
+                            params=current_params,
+                            headers=req_headers,
+                            extensions=req_extensions,
+                        )
                         if response.status_code in {301, 302, 303, 307, 308}:
                             location = response.headers.get("location")
                             if not location:

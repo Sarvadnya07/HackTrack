@@ -3,9 +3,6 @@
 from datetime import date, datetime
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Query, status
-from sqlalchemy import any_, func, or_, select
-
 from app.core.exceptions import is_database_unavailable
 from app.dependencies import DbDep
 from app.logging_config import log_dependency_failure
@@ -13,6 +10,8 @@ from app.models.event import Event
 from app.repositories.event_repository import PUBLIC_EVENT_STATUSES
 from app.schemas.event import EventPagination, EventRead
 from app.schemas.search import SearchResponse
+from fastapi import APIRouter, HTTPException, Query, status
+from sqlalchemy import any_, case, func, or_, select
 
 router = APIRouter(prefix="/search", tags=["search"])
 
@@ -27,6 +26,25 @@ _SORTS = {
 
 def _escape_like(term: str) -> str:
     return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _build_relevance_score(cleaned_q: str):
+    """Build a parameterized SQLAlchemy relevance score expression for a query."""
+    pattern = f"%{_escape_like(cleaned_q)}%"
+    return case(
+        (func.lower(Event.title) == cleaned_q.lower(), 100),
+        (Event.title.ilike(pattern, escape="\\"), 60),
+        (
+            or_(
+                Event.organizer.ilike(pattern, escape="\\"),
+                Event.city.ilike(pattern, escape="\\"),
+                Event.venue.ilike(pattern, escape="\\"),
+            ),
+            35,
+        ),
+        (Event.description.ilike(pattern, escape="\\"), 15),
+        else_=0,
+    )
 
 
 @router.get("", response_model=SearchResponse)
@@ -44,7 +62,14 @@ async def search_events(
     start_to: date | None = None,
     deadline_before: datetime | None = None,
     has_prize: bool | None = None,
-    sort_by: Literal["start_date", "created_at", "published_at", "registration_deadline", "title"] = "start_date",
+    sort_by: Literal[
+        "relevance",
+        "start_date",
+        "created_at",
+        "published_at",
+        "registration_deadline",
+        "title",
+    ] = "start_date",
     sort_order: Literal["asc", "desc"] = "asc",
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
@@ -92,13 +117,23 @@ async def search_events(
 
     try:
         total = (await db.execute(select(func.count(Event.id)).where(*criteria))).scalar_one()
-        column = _SORTS[sort_by]
-        ordering = column.desc().nullslast() if sort_order == "desc" else column.asc().nullslast()
+        if sort_by == "relevance" and cleaned_q:
+            relevance_score = _build_relevance_score(cleaned_q)
+            order_by_clauses = (
+                relevance_score.desc(),
+                Event.start_date.asc().nullslast(),
+                Event.id.asc(),
+            )
+        else:
+            fallback_sort = "start_date" if sort_by == "relevance" else sort_by
+            column = _SORTS[fallback_sort]
+            ordering = column.desc().nullslast() if sort_order == "desc" else column.asc().nullslast()
+            order_by_clauses = (ordering, Event.id.asc())
         rows = (
             await db.execute(
                 select(Event)
                 .where(*criteria)
-                .order_by(ordering, Event.id.asc())
+                .order_by(*order_by_clauses)
                 .offset((page - 1) * page_size)
                 .limit(page_size)
             )

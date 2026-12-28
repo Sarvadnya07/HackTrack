@@ -5,32 +5,35 @@ and supporting OpenAI / Google Gemini providers with honest mode disclosure.
 """
 
 import logging
+import os
 import re
 import uuid
-from datetime import datetime, timezone
-from typing import Literal
-
-import httpx
-from fastapi import APIRouter
-from pydantic import BaseModel, Field
-from sqlalchemy import or_, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from datetime import UTC, datetime
+from typing import Literal, cast
 
 from app.config import settings
 from app.dependencies import DbDep, OptionalUserIdDep
 from app.models.event import Event
 from app.models.user import User
 from app.services.ai.router import (
+    AIRouter,
     AllProvidersUnavailableError,
+    ProviderName,
     build_router_from_env,
     sanitize_untrusted_context,
 )
+from fastapi import APIRouter
+from pydantic import BaseModel, Field
+from sqlalchemy import or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/api", tags=["ai-chat"])
 logger = logging.getLogger("hacktrack.chat")
 
-_PROVIDER_TIMEOUT_SECONDS = 15.0
 _MAX_HISTORY_TURNS = 6
+_VALID_PROVIDERS: frozenset[str] = frozenset({"openai", "gemini", "groq", "openrouter", "local"})
+_cached_router: AIRouter | None = None
+_cached_router_key: tuple[str | None, ...] | None = None
 _STOP_WORDS = {
     "the", "and", "for", "with", "what", "which", "how", "should", "about",
     "next", "this", "that", "from", "into", "your", "show", "find", "me", "my",
@@ -78,7 +81,7 @@ class ChatResponseMessage(BaseModel):
 
 
 def _now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def _extract_keywords(message: str) -> list[str]:
@@ -235,57 +238,63 @@ def _build_demo_response(message: str, sources: list[GroundedSource]) -> ChatRes
     )
 
 
-async def _call_openai(message: str, history: list[ChatMessageIn], context: str = "") -> str:
-    system = _SYSTEM_PROMPT + (f"\n\n{context}" if context else "")
-    messages = [{"role": "system", "content": system}]
-    for item in history[-_MAX_HISTORY_TURNS:]:
-        role = "user" if item.sender == "user" else "assistant"
-        messages.append({"role": role, "content": item.text})
-    messages.append({"role": "user", "content": message})
-
-    headers = {
-        "Authorization": f"Bearer {settings.OPENAI_API_KEY}",
-        "Content-Type": "application/json",
-    }
-    payload = {"model": settings.AI_MODEL, "messages": messages, "temperature": 0.4}
-    async with httpx.AsyncClient(timeout=_PROVIDER_TIMEOUT_SECONDS) as client:
-        response = await client.post("https://api.openai.com/v1/chat/completions", headers=headers, json=payload)
-        response.raise_for_status()
-        data = response.json()
-    content = data["choices"][0]["message"]["content"]
-    if not isinstance(content, str) or not content.strip():
-        raise ValueError("Empty completion from OpenAI")
-    return content.strip()
+def _current_router_config() -> tuple[str | None, ...]:
+    return (
+        settings.OPENAI_API_KEY,
+        settings.GEMINI_API_KEY,
+        os.getenv("GROQ_API_KEY"),
+        os.getenv("OPENROUTER_API_KEY"),
+        os.getenv("LOCAL_AI_BASE_URL"),
+        settings.AI_MODEL,
+    )
 
 
-async def _call_gemini(message: str, history: list[ChatMessageIn], context: str = "") -> str:
-    system = _SYSTEM_PROMPT + (f"\n\n{context}" if context else "")
-    contents = []
-    for item in history[-_MAX_HISTORY_TURNS:]:
-        role = "user" if item.sender == "user" else "model"
-        contents.append({"role": role, "parts": [{"text": item.text}]})
-    contents.append({"role": "user", "parts": [{"text": message}]})
+def get_ai_router() -> AIRouter:
+    """Return a shared AIRouter instance for the active provider configuration."""
+    global _cached_router, _cached_router_key
+    config_key = _current_router_config()
+    if _cached_router is None or _cached_router_key != config_key:
+        openai_key, gemini_key, groq_key, openrouter_key, local_base_url, ai_model = config_key
+        _cached_router = build_router_from_env(
+            openai_api_key=openai_key,
+            gemini_api_key=gemini_key,
+            groq_api_key=groq_key,
+            openrouter_api_key=openrouter_key,
+            local_base_url=local_base_url,
+            ai_model=ai_model,
+        )
+        _cached_router_key = config_key
+    return _cached_router
 
-    url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
-    params = {"key": settings.GEMINI_API_KEY}
-    payload = {
-        "system_instruction": {"parts": [{"text": system}]},
-        "contents": contents,
-        "generationConfig": {"temperature": 0.4},
-    }
-    async with httpx.AsyncClient(timeout=_PROVIDER_TIMEOUT_SECONDS) as client:
-        response = await client.post(url, params=params, json=payload)
-        response.raise_for_status()
-        data = response.json()
-    parts = data["candidates"][0]["content"]["parts"]
-    text = "".join(p.get("text", "") for p in parts if isinstance(p, dict)).strip()
-    if not text:
-        raise ValueError("Empty completion from Gemini")
-    return text
+
+def reset_ai_router() -> None:
+    """Clear the cached AIRouter instance (useful in tests)."""
+    global _cached_router, _cached_router_key
+    _cached_router = None
+    _cached_router_key = None
+
+
+def _primary_provider_from_error(
+    ai_router: AIRouter,
+    exc: AllProvidersUnavailableError,
+) -> ProviderName:
+    if exc.errors:
+        candidate = exc.errors[0].split(":", 1)[0]
+        if candidate in _VALID_PROVIDERS:
+            return cast(ProviderName, candidate)
+    configured = [
+        (meta.get("priority", 100), name)
+        for name, meta in ai_router.get_metrics().items()
+        if meta.get("configured") and name in _VALID_PROVIDERS
+    ]
+    if configured:
+        configured.sort(key=lambda item: item[0])
+        return cast(ProviderName, configured[0][1])
+    return "openai"
 
 
 def _unavailable_response(
-    provider: Literal["openai", "gemini", "groq", "openrouter", "local"],
+    provider: ProviderName,
     sources: list[GroundedSource],
 ) -> ChatResponseMessage:
     return ChatResponseMessage(
@@ -305,7 +314,7 @@ async def chat(
     db: DbDep,
     user_id: OptionalUserIdDep,
 ) -> ChatResponseMessage:
-    """Grounded AI Career Coach chat endpoint with OpenAI/Gemini support and honest fallback."""
+    """Grounded AI Career Coach chat endpoint routed through AIRouter with honest fallback."""
     cleaned_message = body.message.strip()
     if not cleaned_message:
         return ChatResponseMessage(
@@ -319,74 +328,32 @@ async def chat(
     context, sources = await _retrieve_grounded_context(db, cleaned_message, user_id)
     safe_context = sanitize_untrusted_context(context) if context else ""
 
-    # Preserve existing OpenAI/Gemini fast paths (directly patchable in legacy tests)
-    if settings.OPENAI_API_KEY:
-        try:
-            text = await _call_openai(cleaned_message, body.history, safe_context)
-            return ChatResponseMessage(
-                id=str(uuid.uuid4()),
-                text=text,
-                actions=[{"label": s.title[:32], "href": s.href} for s in sources[:3]],
-                sources=sources,
-                timestamp=_now_iso(),
-                mode="api",
-                provider="openai",
-            )
-        except Exception as exc:  # noqa: BLE001 - provider boundary
-            logger.warning("OpenAI chat call failed: %s", type(exc).__name__)
-            return _unavailable_response("openai", sources)
+    ai_router = get_ai_router()
+    system_prompt = _SYSTEM_PROMPT + (f"\n\n{safe_context}" if safe_context else "")
+    router_messages = [
+        {"role": "user" if item.sender == "user" else "assistant", "content": item.text}
+        for item in body.history[-_MAX_HISTORY_TURNS:]
+    ]
+    router_messages.append({"role": "user", "content": cleaned_message})
 
-    if settings.GEMINI_API_KEY:
-        try:
-            text = await _call_gemini(cleaned_message, body.history, safe_context)
-            return ChatResponseMessage(
-                id=str(uuid.uuid4()),
-                text=text,
-                actions=[{"label": s.title[:32], "href": s.href} for s in sources[:3]],
-                sources=sources,
-                timestamp=_now_iso(),
-                mode="api",
-                provider="gemini",
-            )
-        except Exception as exc:  # noqa: BLE001 - provider boundary
-            logger.warning("Gemini chat call failed: %s", type(exc).__name__)
-            return _unavailable_response("gemini", sources)
-
-    # Task-based router for additional configured providers (Groq, OpenRouter, Local)
-    import os
-
-    ai_router = build_router_from_env(
-        groq_api_key=os.getenv("GROQ_API_KEY"),
-        openrouter_api_key=os.getenv("OPENROUTER_API_KEY"),
-        local_base_url=os.getenv("LOCAL_AI_BASE_URL"),
-        ai_model=settings.AI_MODEL,
-    )
-    candidates = ai_router.select_candidates("chat")
-    if candidates:
-        system_prompt = _SYSTEM_PROMPT + (f"\n\n{safe_context}" if safe_context else "")
-        router_messages = [
-            {"role": "user" if item.sender == "user" else "assistant", "content": item.text}
-            for item in body.history[-_MAX_HISTORY_TURNS:]
-        ]
-        router_messages.append({"role": "user", "content": cleaned_message})
-        try:
-            ai_response = await ai_router.complete(
-                "chat",
-                system_prompt=system_prompt,
-                messages=router_messages,
-                temperature=0.4,
-            )
-            return ChatResponseMessage(
-                id=str(uuid.uuid4()),
-                text=ai_response.text,
-                actions=[{"label": s.title[:32], "href": s.href} for s in sources[:3]],
-                sources=sources,
-                timestamp=_now_iso(),
-                mode="api",
-                provider=ai_response.provider,
-            )
-        except AllProvidersUnavailableError as exc:
-            logger.warning("AI router chat failed (configured=%s)", exc.configured)
-            return _unavailable_response(candidates[0].name, sources)
-
-    return _build_demo_response(cleaned_message, sources)
+    try:
+        ai_response = await ai_router.complete(
+            "chat",
+            system_prompt=system_prompt,
+            messages=router_messages,
+            temperature=0.4,
+        )
+        return ChatResponseMessage(
+            id=str(uuid.uuid4()),
+            text=ai_response.text,
+            actions=[{"label": s.title[:32], "href": s.href} for s in sources[:3]],
+            sources=sources,
+            timestamp=_now_iso(),
+            mode="api",
+            provider=ai_response.provider,
+        )
+    except AllProvidersUnavailableError as exc:
+        if not exc.configured:
+            return _build_demo_response(cleaned_message, sources)
+        logger.warning("AI router chat failed (errors=%s)", ",".join(exc.errors))
+        return _unavailable_response(_primary_provider_from_error(ai_router, exc), sources)

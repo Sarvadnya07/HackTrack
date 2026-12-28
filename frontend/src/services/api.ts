@@ -21,6 +21,7 @@ import type {
   NotificationPreferences,
   AnalyticsOverviewResponse,
   AnalyticsOpsResponse,
+  SourceCatalogItem,
   EventSubmissionRecord,
   EventSubmissionListResponse,
   EventSubmissionCreatePayload,
@@ -390,6 +391,10 @@ export type AnalyticsEventType =
   | "recommendation_click"
   | "notification_read"
   | "ai_chat";
+
+export async function getSourceCatalog(): Promise<SourceCatalogItem[]> {
+  return apiRequest<SourceCatalogItem[]>("/analytics/sources");
+}
 
 export const analyticsApi = {
   overview: async (): Promise<AnalyticsOverviewResponse> => {

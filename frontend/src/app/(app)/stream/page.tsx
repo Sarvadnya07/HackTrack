@@ -1,36 +1,13 @@
 "use client";
 
 import LiveActivityCard from "@/components/shared/LiveActivityCard";
-import { useState, useEffect, useCallback } from "react";
-import { Activity, Flame, Users, TrendingUp, RefreshCw, Send, Radio } from "lucide-react";
+import Link from "next/link";
+import { useState, useEffect } from "react";
+import { TrendingUp, Radio, Info } from "lucide-react";
 import { useWebSocket } from "@/hooks/useWebSocket";
-import { config } from "@/constants/config";
 import type { ActivityItem } from "@/types";
 
-// ─── Mock data generator for dev/offline fallback ─────────────
-
-const MOCK_USERS = ["Rohan Joshi", "Snehal Patil", "Vikram Kulkarni", "Neha Shinde", "Pratik Patwardhan"];
-const MOCK_ACTIONS = ["joined the team on", "bookmarked", "completed the checklist for", "started the roadmap for", "registered for"];
-const MOCK_TARGETS = ["MIT-WPU Hack Summit", "PICT Web3 Odyssey", "Pune Rust/WASM Meetup", "SPPU Digital Hackathon", "Pune AI Buildathon 2026"];
-const MOCK_CATEGORIES = ["Web3", "Systems", "AI", "Cloud", "FullStack"];
-const MOCK_AVATARS = [
-  "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=100&q=80",
-  "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80",
-  "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=100&q=80",
-  "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=100&q=80",
-];
-
-const createMockActivity = (): ActivityItem => ({
-  id: Date.now().toString(),
-  user: MOCK_USERS[Math.floor(Math.random() * MOCK_USERS.length)],
-  avatar: MOCK_AVATARS[Math.floor(Math.random() * MOCK_AVATARS.length)],
-  action: MOCK_ACTIONS[Math.floor(Math.random() * MOCK_ACTIONS.length)],
-  target: MOCK_TARGETS[Math.floor(Math.random() * MOCK_TARGETS.length)],
-  time: "Just now",
-  category: MOCK_CATEGORIES[Math.floor(Math.random() * MOCK_CATEGORIES.length)],
-  participantsCount: Math.floor(Math.random() * 500) + 100,
-  reactions: Math.floor(Math.random() * 20),
-});
+// ─── Static sample entries shown until live WebSocket backend is connected ───
 
 const INITIAL_ACTIVITIES: ActivityItem[] = [
   {
@@ -77,39 +54,52 @@ export default function RealTimeEventStream() {
 
   // When a real WebSocket message arrives, prepend it
   useEffect(() => {
-    if (wsData) {
+    if (wsData && streamActive) {
       setActivities((prev) => [wsData, ...prev.slice(0, 4)]);
     }
-  }, [wsData]);
+  }, [wsData, streamActive]);
 
-  // Fallback: mock simulation when real WS is disabled or unavailable
-  const addMockActivity = useCallback(() => {
-    setActivities((prev) => [createMockActivity(), ...prev.slice(0, 4)]);
-  }, []);
-
-  useEffect(() => {
-    // Use mock fallback if: real WS is disabled OR ws is disconnected/errored
-    const shouldUseMock =
-      !config.features.useRealWebSocket ||
-      wsStatus === "disconnected" ||
-      wsStatus === "error";
-
-    if (!streamActive || !shouldUseMock) return;
-
-    const timer = setInterval(addMockActivity, 4500);
-    return () => clearInterval(timer);
-  }, [streamActive, wsStatus, addMockActivity]);
+  const isLiveConnected = wsStatus === "connected";
 
   return (
     <>
       <div className="space-y-8 max-w-6xl">
+        {/* Preview / Sample Data Notice */}
+        {!isLiveConnected && (
+          <div
+            role="status"
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-xs text-amber-200"
+          >
+            <div className="flex items-start sm:items-center gap-2.5">
+              <Info className="h-4 w-4 text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
+              <p>
+                <span className="font-bold uppercase tracking-wider text-amber-300 mr-1.5">
+                  Preview / Sample Data
+                </span>
+                Live backend stream data for this module is not yet connected. Showing static sample entries with no simulated activity.
+              </p>
+            </div>
+            <Link
+              href="/discover"
+              className="shrink-0 self-start sm:self-center text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-lg border border-amber-400/30 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20 transition-colors"
+            >
+              Browse live events
+            </Link>
+          </div>
+        )}
         
         {/* Header */}
         <section className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/5 pb-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <span className="text-[9px] font-extrabold uppercase tracking-widest px-2.5 py-1 bg-red-950/40 border border-red-500/20 text-red-400 animate-pulse rounded">
-                Live Broadcast
+              <span
+                className={`text-[9px] font-extrabold uppercase tracking-widest px-2.5 py-1 rounded border ${
+                  isLiveConnected
+                    ? "bg-red-950/40 border-red-500/20 text-red-400 animate-pulse"
+                    : "bg-amber-500/10 border-amber-500/20 text-amber-300"
+                }`}
+              >
+                {isLiveConnected ? "Live Broadcast" : "Sample Preview"}
               </span>
               <h2 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2">
                 <Radio className="h-6 w-6 text-brand-purple" />
@@ -117,20 +107,28 @@ export default function RealTimeEventStream() {
               </h2>
             </div>
             <p className="text-xs font-semibold text-slate-400 tracking-wide">
-              Live intelligence feed displaying dev registrations, submissions, and regional tech activity.
+              Activity feed layout for dev registrations, submissions, and regional tech activity.
             </p>
           </div>
 
           <button
             onClick={() => setStreamActive(!streamActive)}
             className={`px-4 py-2 text-[10px] font-extrabold uppercase tracking-wider transition-all rounded-lg flex items-center gap-1.5 ${
-              streamActive
+              streamActive && isLiveConnected
                 ? "bg-brand-purple/10 border border-brand-purple/30 text-brand-purple"
                 : "bg-slate-900 border border-white/10 text-slate-400 hover:text-white"
             }`}
           >
-            <span className={`h-2 w-2 rounded-full ${streamActive ? "bg-brand-purple animate-ping" : "bg-slate-600"}`} />
-            {streamActive ? "Stream Connected" : "Stream Paused"}
+            <span
+              className={`h-2 w-2 rounded-full ${
+                streamActive && isLiveConnected ? "bg-brand-purple animate-ping" : "bg-slate-600"
+              }`}
+            />
+            {isLiveConnected
+              ? streamActive
+                ? "Stream Connected"
+                : "Stream Paused"
+              : "Awaiting Live Feed"}
           </button>
         </section>
 

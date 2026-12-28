@@ -68,6 +68,9 @@ class EvaluationReport:
     mrr: float
     mean_latency_ms: float
     per_query: tuple[QueryEvaluation, ...] = ()
+    precision_at_1: float = 0.0
+    mean_relevant_count: float = 0.0
+    theoretical_max_precision_at_k: float = 0.0
 
 
 RankFn = Callable[[str, Sequence[BenchmarkDocument]], list[str]]
@@ -498,13 +501,24 @@ def evaluate_retriever(
             mrr=0.0,
             mean_latency_ms=0.0,
             per_query=(),
+            precision_at_1=0.0,
+            mean_relevant_count=0.0,
+            theoretical_max_precision_at_k=0.0,
         )
 
     per_query: list[QueryEvaluation] = []
+    precision_at_1_values: list[float] = []
+    relevant_counts: list[int] = []
+    max_precision_values: list[float] = []
     for item in queries:
         start = time.perf_counter()
         retrieved = list(rank_fn(item.query, corpus))
         latency_ms = (time.perf_counter() - start) * 1000.0
+
+        precision_at_1_values.append(precision_at_k(retrieved, item.relevant_ids, 1))
+        rel_count = len(item.relevant_ids)
+        relevant_counts.append(rel_count)
+        max_precision_values.append(min(rel_count, k) / k)
 
         per_query.append(
             QueryEvaluation(
@@ -529,4 +543,7 @@ def evaluate_retriever(
         mrr=sum(q.reciprocal_rank for q in per_query) / n,
         mean_latency_ms=sum(q.latency_ms for q in per_query) / n,
         per_query=tuple(per_query),
+        precision_at_1=sum(precision_at_1_values) / n,
+        mean_relevant_count=sum(relevant_counts) / n,
+        theoretical_max_precision_at_k=sum(max_precision_values) / n,
     )
