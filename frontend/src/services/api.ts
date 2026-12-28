@@ -276,8 +276,8 @@ export const streamApi = {
 // ─── Chat API ─────────────────────────────────────────────────
 
 export const chatApi = {
-  send: async (message: string, history: ChatMessage[]): Promise<ApiResponse<ChatMessage>> => {
-    return apiFetch<ChatMessage>("/api/chat", {
+  send: async (message: string, history: ChatMessage[]): Promise<ChatMessage> => {
+    return apiRequest<ChatMessage>("/api/chat", {
       method: "POST",
       body: JSON.stringify({ message, history: history.slice(-6) }),
     });
