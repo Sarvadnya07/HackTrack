@@ -1,32 +1,48 @@
 """
 HackTrack Backend — Chat AI Route
-POST /api/chat — Receive user message, return AI-generated career coaching response.
+POST /api/chat — Context-aware AI Career Coach supporting OpenAI and Google Gemini.
+
+Provider keys stay strictly server-side. When no provider key is configured,
+responses fall back cleanly to labeled `mode="demo"` guidance. When a configured
+provider call fails or times out, responses return `mode="unavailable"` rather
+than fabricating AI output.
 """
 
+import logging
 import uuid
 from datetime import datetime, timezone
+from typing import Literal
 
+import httpx
 from fastapi import APIRouter
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.config import settings
 from app.dependencies import OptionalUserIdDep
 
 router = APIRouter(prefix="/api", tags=["ai-chat"])
+logger = logging.getLogger("hacktrack.chat")
 
+_PROVIDER_TIMEOUT_SECONDS = 15.0
+_MAX_HISTORY_TURNS = 6
+_SYSTEM_PROMPT = (
+    "You are HackTrack AI Career Coach, helping developers discover hackathons, "
+    "workshops, internships, and learning paths in Pune, Maharashtra and globally. "
+    "Be concise, practical, and honest. Never invent specific upcoming event dates, "
+    "prize pools, or fake resume score percentages."
+)
 
-# ─── Request / Response Models ────────────────────────────────
 
 class ChatMessageIn(BaseModel):
-    id: str
-    sender: str
-    text: str
-    timestamp: str
+    id: str = Field(max_length=128)
+    sender: Literal["user", "ai"]
+    text: str = Field(min_length=1, max_length=2000)
+    timestamp: str = Field(max_length=64)
 
 
 class ChatRequest(BaseModel):
-    message: str
-    history: list[ChatMessageIn] = []
+    message: str = Field(min_length=1, max_length=2000)
+    history: list[ChatMessageIn] = Field(default_factory=list, max_length=20)
 
 
 class ChatResponseMessage(BaseModel):
@@ -36,17 +52,16 @@ class ChatResponseMessage(BaseModel):
     roadmapNodes: list[str] = []
     actions: list[dict] = []
     timestamp: str
-    mode: str = "demo"
+    mode: Literal["api", "demo", "unavailable"] = "demo"
+    provider: Literal["openai", "gemini", "demo"] | None = "demo"
 
-
-# ─── Local mock response generator ───────────────────────────
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _build_mock_response(message: str) -> ChatResponseMessage:
-    """Generate a contextual demo response when live LLM integration is not configured."""
+def _build_demo_response(message: str) -> ChatResponseMessage:
+    """Return clearly labeled demo guidance when no live LLM key is configured."""
     msg_lower = message.lower()
 
     if "ai engineer" in msg_lower or "machine learning" in msg_lower:
@@ -62,8 +77,9 @@ def _build_mock_response(message: str) -> ChatResponseMessage:
             actions=[{"label": "Explore AI Hackathons", "href": "/discover"}],
             timestamp=_now_iso(),
             mode="demo",
+            provider="demo",
         )
-    elif "placement" in msg_lower or "sppu" in msg_lower or "internship" in msg_lower:
+    if "placement" in msg_lower or "sppu" in msg_lower or "internship" in msg_lower:
         return ChatResponseMessage(
             id=str(uuid.uuid4()),
             text="Pune campus recruiters commonly look for Full-Stack and Backend fundamentals. Suggested focus areas (demo guidance — live LLM is not connected):",
@@ -73,11 +89,12 @@ def _build_mock_response(message: str) -> ChatResponseMessage:
                 "3. Docker & container orchestration basics",
                 "4. Contribute to open-source for portfolio proof",
             ],
-            actions=[{"label": "View Internships", "href": "/internships"}],
+            actions=[{"label": "View Discover", "href": "/discover"}],
             timestamp=_now_iso(),
             mode="demo",
+            provider="demo",
         )
-    elif "hackathon" in msg_lower or "resume" in msg_lower:
+    if "hackathon" in msg_lower or "resume" in msg_lower:
         return ChatResponseMessage(
             id=str(uuid.uuid4()),
             text="Participating in hackathons can strengthen your portfolio with concrete shipped projects (demo guidance — live LLM is not connected):",
@@ -92,37 +109,124 @@ def _build_mock_response(message: str) -> ChatResponseMessage:
             ],
             timestamp=_now_iso(),
             mode="demo",
+            provider="demo",
         )
-    else:
-        return ChatResponseMessage(
-            id=str(uuid.uuid4()),
-            text=f'Based on your query "{message}", here is a general growth path for the Pune developer ecosystem (demo guidance — live LLM is not connected):',
-            roadmapNodes=[
-                "Step A: Consolidate backend fundamentals (Python/Go/TypeScript)",
-                "Step B: Deploy production-grade projects with automated tests and CI/CD",
-                "Step C: Join a Pune developer community and attend local meetups",
-                "Step D: Build a public portfolio documenting what you shipped",
-            ],
-            actions=[{"label": "Browse Events", "href": "/discover"}],
-            timestamp=_now_iso(),
-            mode="demo",
-        )
+    return ChatResponseMessage(
+        id=str(uuid.uuid4()),
+        text=f'Based on your query "{message}", here is a general growth path for the Pune developer ecosystem (demo guidance — live LLM is not connected):',
+        roadmapNodes=[
+            "Step A: Consolidate backend fundamentals (Python/Go/TypeScript)",
+            "Step B: Deploy production-grade projects with automated tests and CI/CD",
+            "Step C: Join a Pune developer community and attend local meetups",
+            "Step D: Build a public portfolio documenting what you shipped",
+        ],
+        actions=[{"label": "Browse Events", "href": "/discover"}],
+        timestamp=_now_iso(),
+        mode="demo",
+        provider="demo",
+    )
 
 
-# ─── Route ────────────────────────────────────────────────────
+async def _call_openai(message: str, history: list[ChatMessageIn]) -> str:
+    messages = [{"role": "system", "content": _SYSTEM_PROMPT}]
+    for item in history[-_MAX_HISTORY_TURNS:]:
+        role = "user" if item.sender == "user" else "assistant"
+        messages.append({"role": role, "content": item.text})
+    messages.append({"role": "user", "content": message})
+
+    headers = {
+        "Authorization": f"Bearer {settings.OPENAI_API_KEY}",
+        "Content-Type": "application/json",
+    }
+    payload = {"model": settings.AI_MODEL, "messages": messages, "temperature": 0.4}
+    async with httpx.AsyncClient(timeout=_PROVIDER_TIMEOUT_SECONDS) as client:
+        response = await client.post("https://api.openai.com/v1/chat/completions", headers=headers, json=payload)
+        response.raise_for_status()
+        data = response.json()
+    content = data["choices"][0]["message"]["content"]
+    if not isinstance(content, str) or not content.strip():
+        raise ValueError("Empty completion from OpenAI")
+    return content.strip()
+
+
+async def _call_gemini(message: str, history: list[ChatMessageIn]) -> str:
+    contents = []
+    for item in history[-_MAX_HISTORY_TURNS:]:
+        role = "user" if item.sender == "user" else "model"
+        contents.append({"role": role, "parts": [{"text": item.text}]})
+    contents.append({"role": "user", "parts": [{"text": message}]})
+
+    url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
+    params = {"key": settings.GEMINI_API_KEY}
+    payload = {
+        "system_instruction": {"parts": [{"text": _SYSTEM_PROMPT}]},
+        "contents": contents,
+        "generationConfig": {"temperature": 0.4},
+    }
+    async with httpx.AsyncClient(timeout=_PROVIDER_TIMEOUT_SECONDS) as client:
+        response = await client.post(url, params=params, json=payload)
+        response.raise_for_status()
+        data = response.json()
+    parts = data["candidates"][0]["content"]["parts"]
+    text = "".join(p.get("text", "") for p in parts if isinstance(p, dict)).strip()
+    if not text:
+        raise ValueError("Empty completion from Gemini")
+    return text
+
+
+def _unavailable_response(provider: Literal["openai", "gemini"]) -> ChatResponseMessage:
+    return ChatResponseMessage(
+        id=str(uuid.uuid4()),
+        text=f"The configured AI provider ({provider}) is currently unavailable or timed out. Please try again shortly.",
+        actions=[{"label": "Discover Events", "href": "/discover"}],
+        timestamp=_now_iso(),
+        mode="unavailable",
+        provider=provider,
+    )
+
 
 @router.post("/chat", response_model=ChatResponseMessage)
 async def chat(
     body: ChatRequest,
     user_id: OptionalUserIdDep,
 ) -> ChatResponseMessage:
-    """
-    AI Career Coach chat endpoint.
-    In production: routes to OpenAI / Gemini with RAG context.
-    In development: returns high-quality mock responses.
-    """
-    if settings.OPENAI_API_KEY or settings.GEMINI_API_KEY:
-        # Live LLM/RAG integration is not implemented yet; return labeled demo guidance.
-        pass
+    """AI Career Coach chat endpoint with OpenAI/Gemini support and honest fallback."""
+    cleaned_message = body.message.strip()
+    if not cleaned_message:
+        return ChatResponseMessage(
+            id=str(uuid.uuid4()),
+            text="Please enter a non-empty question so I can help.",
+            timestamp=_now_iso(),
+            mode="demo",
+            provider="demo",
+        )
 
-    return _build_mock_response(body.message)
+    if settings.OPENAI_API_KEY:
+        try:
+            text = await _call_openai(cleaned_message, body.history)
+            return ChatResponseMessage(
+                id=str(uuid.uuid4()),
+                text=text,
+                timestamp=_now_iso(),
+                mode="api",
+                provider="openai",
+            )
+        except Exception as exc:  # noqa: BLE001 - provider boundary
+            logger.warning("OpenAI chat call failed: %s", type(exc).__name__)
+            return _unavailable_response("openai")
+
+    if settings.GEMINI_API_KEY:
+        try:
+            text = await _call_gemini(cleaned_message, body.history)
+            return ChatResponseMessage(
+                id=str(uuid.uuid4()),
+                text=text,
+                timestamp=_now_iso(),
+                mode="api",
+                provider="gemini",
+            )
+        except Exception as exc:  # noqa: BLE001 - provider boundary
+            logger.warning("Gemini chat call failed: %s", type(exc).__name__)
+            return _unavailable_response("gemini")
+
+    return _build_demo_response(cleaned_message)

@@ -1,0 +1,108 @@
+"""Shared scraper interface with rate limiting, retries, timeouts, and robots.txt checks."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
+from urllib.parse import urlparse
+from urllib.robotparser import RobotFileParser
+
+import httpx
+
+logger = logging.getLogger("hacktrack.scrapers")
+
+
+@dataclass
+class RawEvent:
+    source_platform: str
+    title: str
+    source_url: str | None = None
+    description: str | None = None
+    organizer: str | None = None
+    organizer_url: str | None = None
+    category: str = "Hackathon"
+    event_type: str | None = "hackathon"
+    start_date: str | None = None
+    end_date: str | None = None
+    registration_deadline: str | None = None
+    location: str | None = None
+    venue: str | None = None
+    city: str | None = None
+    state: str | None = None
+    country: str | None = None
+    pincode: str | None = None
+    format: str | None = None
+    prize_pool: str | None = None
+    tags: list[str] = field(default_factory=list)
+    required_skills: list[str] = field(default_factory=list)
+    difficulty: str | None = None
+    registration_url: str | None = None
+    cover_image_url: str | None = None
+
+
+class BaseScraper(ABC):
+    """Base class for permitted public event scrapers."""
+
+    source_name: str = "unknown"
+    user_agent: str = "HackTrackBot/1.0 (+https://hacktrack.app)"
+    timeout_seconds: float = 15.0
+    max_retries: int = 2
+    rate_limit_seconds: float = 1.0
+
+    def __init__(self) -> None:
+        self._last_request_ts: float = 0.0
+        self._robots_cache: dict[str, RobotFileParser] = {}
+
+    async def _respect_rate_limit(self) -> None:
+        loop = asyncio.get_running_loop()
+        elapsed = loop.time() - self._last_request_ts
+        if elapsed < self.rate_limit_seconds:
+            await asyncio.sleep(self.rate_limit_seconds - elapsed)
+        self._last_request_ts = loop.time()
+
+    async def _is_allowed_by_robots(self, client: httpx.AsyncClient, url: str) -> bool:
+        parsed = urlparse(url)
+        origin = f"{parsed.scheme}://{parsed.netloc}"
+        if origin not in self._robots_cache:
+            parser = RobotFileParser()
+            try:
+                resp = await client.get(f"{origin}/robots.txt", timeout=5.0)
+                if resp.status_code == 200:
+                    parser.parse(resp.text.splitlines())
+                else:
+                    parser.allow_all = True
+            except Exception:  # noqa: BLE001 - fail open only for missing robots.txt
+                parser.allow_all = True
+            self._robots_cache[origin] = parser
+        return self._robots_cache[origin].can_fetch(self.user_agent, url)
+
+    async def fetch_json(self, url: str, *, params: dict | None = None) -> dict | list:
+        headers = {"User-Agent": self.user_agent, "Accept": "application/json"}
+        last_error: Exception | None = None
+        async with httpx.AsyncClient(timeout=self.timeout_seconds, headers=headers, follow_redirects=True) as client:
+            if not await self._is_allowed_by_robots(client, url):
+                raise PermissionError(f"Blocked by robots.txt for {url}")
+            for attempt in range(self.max_retries + 1):
+                await self._respect_rate_limit()
+                try:
+                    response = await client.get(url, params=params)
+                    response.raise_for_status()
+                    return response.json()
+                except Exception as exc:  # noqa: BLE001 - retry loop
+                    last_error = exc
+                    logger.warning(
+                        "Scraper %s fetch attempt %d failed for %s: %s",
+                        self.source_name,
+                        attempt + 1,
+                        url,
+                        type(exc).__name__,
+                    )
+                    if attempt < self.max_retries:
+                        await asyncio.sleep(0.5 * (attempt + 1))
+        raise RuntimeError(f"Failed to fetch {url} after {self.max_retries + 1} attempts") from last_error
+
+    @abstractmethod
+    async def fetch_events(self, *, limit: int = 20) -> list[RawEvent]:
+        """Fetch raw public events from the configured source."""

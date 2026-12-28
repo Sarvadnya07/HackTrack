@@ -13,6 +13,11 @@ import type {
   SavedEventApiRecord,
   SavedEventListApiResponse,
   RecommendationListApiResponse,
+  SearchApiResponse,
+  NotificationApiRecord,
+  NotificationListApiResponse,
+  NotificationPriority,
+  NotificationUnreadCountResponse,
   Internship,
   ChatMessage,
   ActivityItem,
@@ -230,7 +235,8 @@ export const savedEventsApi = {
   },
 };
 
-// ─── Internships API ──────────────────────────────────────────
+// ─── Internships API (Deferred — backend route not implemented) ───
+// Kept as an explicit typed stub with zero active callers.
 
 export const internshipsApi = {
   getAll: async (params?: { skills?: string[]; remote?: boolean }) => {
@@ -265,7 +271,8 @@ export const recommendationsApi = {
   },
 };
 
-// ─── Stream API ───────────────────────────────────────────────
+// ─── Stream API (Deferred — backend REST route not implemented) ───
+// Real-time stream is served via WebSocket `/ws/stream`. Kept with zero active callers.
 
 export const streamApi = {
   getRecent: async (): Promise<ApiResponse<ActivityItem[]>> => {
@@ -273,11 +280,95 @@ export const streamApi = {
   },
 };
 
+// ─── Search API ───────────────────────────────────────────────
+
+export interface SearchParams {
+  q?: string;
+  category?: string;
+  event_type?: string;
+  tag?: string;
+  city?: string;
+  organizer?: string;
+  format?: "online" | "offline" | "hybrid";
+  difficulty?: "beginner" | "intermediate" | "advanced" | "all_levels";
+  start_from?: string;
+  start_to?: string;
+  deadline_before?: string;
+  has_prize?: boolean;
+  sort_by?: "start_date" | "created_at" | "published_at" | "registration_deadline" | "title";
+  sort_order?: "asc" | "desc";
+  page?: number;
+  page_size?: number;
+}
+
+export const searchApi = {
+  events: async (params: SearchParams = {}): Promise<SearchApiResponse> => {
+    const qs = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== "" && value !== null) {
+        qs.set(key, String(value));
+      }
+    }
+    const query = qs.toString();
+    return apiRequest<SearchApiResponse>(`/search${query ? `?${query}` : ""}`);
+  },
+};
+
+// ─── Notifications API ────────────────────────────────────────
+
+export interface NotificationListParams {
+  page?: number;
+  page_size?: number;
+  is_read?: boolean;
+  type?: string;
+  priority?: NotificationPriority;
+}
+
+export const notificationsApi = {
+  list: async (params: NotificationListParams = {}): Promise<NotificationListApiResponse> => {
+    const qs = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== "" && value !== null) {
+        qs.set(key, String(value));
+      }
+    }
+    const query = qs.toString();
+    return apiRequest<NotificationListApiResponse>(`/notifications${query ? `?${query}` : ""}`);
+  },
+
+  unreadCount: async (): Promise<NotificationUnreadCountResponse> => {
+    return apiRequest<NotificationUnreadCountResponse>("/notifications/unread-count");
+  },
+
+  markRead: async (id: string): Promise<NotificationApiRecord> => {
+    return apiRequest<NotificationApiRecord>(`/notifications/${requireEventId(id)}/read`, {
+      method: "POST",
+    });
+  },
+
+  markAllRead: async (): Promise<NotificationUnreadCountResponse> => {
+    return apiRequest<NotificationUnreadCountResponse>("/notifications/read-all", {
+      method: "POST",
+    });
+  },
+
+  remove: async (id: string): Promise<void> => {
+    return apiRequest<void>(`/notifications/${requireEventId(id)}`, {
+      method: "DELETE",
+    });
+  },
+};
+
 // ─── Chat API ─────────────────────────────────────────────────
 
+export interface ChatApiMessage extends ChatMessage {
+  mode?: "api" | "demo" | "unavailable";
+  provider?: "openai" | "gemini" | "demo" | null;
+}
+
 export const chatApi = {
-  send: async (message: string, history: ChatMessage[]): Promise<ChatMessage> => {
-    return apiRequest<ChatMessage>("/api/chat", {
+  send: async (message: string, history: ChatMessage[]): Promise<ChatApiMessage> => {
+    return apiRequest<ChatApiMessage>("/api/chat", {
       method: "POST",
       body: JSON.stringify({ message, history: history.slice(-6) }),
     });

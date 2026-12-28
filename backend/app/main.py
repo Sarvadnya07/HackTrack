@@ -11,13 +11,14 @@ from sqlalchemy import text
 from app.api.middleware.csrf import CSRFMiddleware
 from app.api.middleware.rate_limit import AuthRateLimitMiddleware
 from app.api.middleware.request_id import RequestIdMiddleware
-from app.api.routes import admin, auth, chat, events, recommendations, users
+from app.api.routes import admin, auth, chat, events, notifications, recommendations, search, users
 from app.api.websocket import stream
 from app.auth_state import create_auth_state
 from app.config import settings
 from app.core.exceptions import AuthError
 from app.dependencies import DbDep, close_token_service
 from app.logging_config import configure_logging, log_dependency_failure, log_event
+from app.models import notification as _notification_model  # noqa: F401 - register ORM metadata
 from app.models import saved_event as _saved_event_model  # noqa: F401 - register ORM metadata
 
 
@@ -110,6 +111,8 @@ def create_app() -> FastAPI:
     app.include_router(admin.router)
     app.include_router(users.router)
     app.include_router(events.router)
+    app.include_router(search.router)
+    app.include_router(notifications.router)
     app.include_router(chat.router)
     app.include_router(stream.router)
     app.include_router(recommendations.router)

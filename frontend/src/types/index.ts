@@ -275,3 +275,37 @@ export interface SystemUser {
   id: string;
   name: string;
 }
+
+/** Backend GET /search response contract. */
+export interface SearchApiResponse {
+  data: EventApiRecord[];
+  pagination: { page: number; page_size: number; total: number; has_next: boolean };
+  query: string | null;
+  engine: string;
+}
+
+/** Backend GET /notifications item contract. */
+export type NotificationPriority = "high" | "normal" | "low";
+
+export interface NotificationApiRecord {
+  id: string;
+  user_id: string;
+  type: string;
+  title: string;
+  message: string;
+  related_event_id: string | null;
+  priority: NotificationPriority;
+  is_read: boolean;
+  delivery_metadata: Record<string, unknown> | null;
+  created_at: string;
+}
+
+export interface NotificationListApiResponse {
+  data: NotificationApiRecord[];
+  pagination: { page: number; page_size: number; total: number; has_next: boolean };
+  unread_count: number;
+}
+
+export interface NotificationUnreadCountResponse {
+  unread_count: number;
+}
