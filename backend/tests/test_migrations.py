@@ -17,6 +17,7 @@ def test_single_linear_migration_head_from_initial_revision():
         "001", "002_role_constraint", "003_admin_audit", "004_event_foundation",
         "005_user_profile_fields", "006_event_coordinates", "007_users_email_ci_unique",
         "008_add_user_identities",
+        "009_workos_auth_integration",
         "009_notifications",
         "010_operational_foundation",
         "011_event_submissions",
@@ -29,7 +30,8 @@ def test_single_linear_migration_head_from_initial_revision():
     assert script.get_revision("006_event_coordinates").down_revision == "005_user_profile_fields"
     assert script.get_revision("007_users_email_ci_unique").down_revision == "006_event_coordinates"
     assert script.get_revision("008_add_user_identities").down_revision == "007_users_email_ci_unique"
-    assert script.get_revision("009_notifications").down_revision == "008_add_user_identities"
+    assert script.get_revision("009_workos_auth_integration").down_revision == "008_add_user_identities"
+    assert script.get_revision("009_notifications").down_revision == "009_workos_auth_integration"
     assert script.get_revision("010_operational_foundation").down_revision == "009_notifications"
     assert script.get_revision("011_event_submissions").down_revision == "010_operational_foundation"
 

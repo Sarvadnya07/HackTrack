@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from typing import Literal, cast
 
 from app.config import settings
-from app.dependencies import DbDep, OptionalUserIdDep
+from app.dependencies import DbDep, OptionalAuthenticatedUserDep
 from app.models.event import Event
 from app.models.user import User
 from app.services.ai.router import (
@@ -312,9 +312,10 @@ def _unavailable_response(
 async def chat(
     body: ChatRequest,
     db: DbDep,
-    user_id: OptionalUserIdDep,
+    user: OptionalAuthenticatedUserDep,
 ) -> ChatResponseMessage:
     """Grounded AI Career Coach chat endpoint routed through AIRouter with honest fallback."""
+    user_id = str(user.id) if user is not None else None
     cleaned_message = body.message.strip()
     if not cleaned_message:
         return ChatResponseMessage(

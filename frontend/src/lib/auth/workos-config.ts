@@ -14,3 +14,10 @@ export function getWorkosAuthStatus() {
 export function getWorkosAuthConfiguration() {
   return core.evaluateWorkosConfiguration(process.env);
 }
+
+/** Return a safe same-origin relative redirect path, or null. */
+export function getSanitizedReturnTo(value: unknown): string | null {
+  return core.sanitizeReturnTo(
+    Array.isArray(value) ? value[0] : typeof value === "string" ? value : null,
+  );
+}

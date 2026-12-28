@@ -1,7 +1,7 @@
 """Add persistent notifications table with ownership and dedupe indexes.
 
 Revision ID: 009_notifications
-Revises: 008_add_user_identities
+Revises: 009_workos_auth_integration
 Create Date: 2026-12-29
 """
 
@@ -10,7 +10,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 revision = "009_notifications"
-down_revision = "008_add_user_identities"
+down_revision = "009_workos_auth_integration"
 branch_labels = None
 depends_on = None
 

@@ -56,12 +56,28 @@ def test_fresh_upgrade_creates_event_schema_at_head(monkeypatch):
     tables = {row["tablename"] for row in execute(
         "SELECT tablename FROM pg_tables WHERE schemaname='public'"
     )}
-    assert {"users", "events", "user_saved_events", "admin_audit_logs", "alembic_version"} <= tables
+    assert {
+        "users",
+        "events",
+        "user_saved_events",
+        "admin_audit_logs",
+        "user_identities",
+        "workos_linking_intents",
+        "notifications",
+        "notification_preferences",
+        "job_runs",
+        "analytics_events",
+        "event_submissions",
+        "alembic_version",
+    } <= tables
     assert execute("SELECT version_num FROM alembic_version")[0]["version_num"] == "011_event_submissions"
     user_columns = {row["column_name"] for row in execute(
         "SELECT column_name FROM information_schema.columns WHERE table_name='users'"
     )}
     assert {"college", "city", "avatar_url", "bio", "github_url", "linkedin_url", "skills"} <= user_columns
+    assert execute(
+        "SELECT is_nullable FROM information_schema.columns WHERE table_name='users' AND column_name='hashed_password'"
+    )[0]["is_nullable"] == "YES"
     columns = {row["column_name"] for row in execute(
         "SELECT column_name FROM information_schema.columns WHERE table_name='events'"
     )}

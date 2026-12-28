@@ -1,6 +1,6 @@
 import { getSignUpUrl } from "@workos-inc/authkit-nextjs";
 import { NextRequest, NextResponse } from "next/server";
-import { getWorkosAuthConfiguration } from "@/lib/auth/workos-config";
+import { getSanitizedReturnTo, getWorkosAuthConfiguration } from "@/lib/auth/workos-config";
 
 export async function GET(request: NextRequest) {
   const configuration = getWorkosAuthConfiguration();
@@ -17,7 +17,11 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    return NextResponse.redirect(await getSignUpUrl());
+    const returnTo = getSanitizedReturnTo(request.nextUrl.searchParams.get("returnTo"));
+    const connectedPath = returnTo
+      ? `/auth/workos/complete?returnTo=${encodeURIComponent(returnTo)}`
+      : "/auth/workos/complete";
+    return NextResponse.redirect(await getSignUpUrl({ returnTo: connectedPath }));
   } catch {
     return new Response("WorkOS could not start sign-up. Check the local Staging configuration and try again.", {
       status: 503,

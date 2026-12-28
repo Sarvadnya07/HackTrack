@@ -1,14 +1,10 @@
 """Deny-by-default role and permission dependencies for protected API routes."""
 
 from collections.abc import Callable
-from uuid import UUID
 
 from fastapi import Depends, HTTPException, status
-from sqlalchemy import select
 
-from app.core.exceptions import auth_unavailable, is_database_unavailable
-from app.dependencies import DbDep, UserIdDep
-from app.logging_config import log_dependency_failure
+from app.dependencies import AuthenticatedUserDep
 from app.models.user import User
 
 ROLE_USER = "user"
@@ -30,24 +26,12 @@ def has_permission(role: str | None, permission: str) -> bool:
     return permission in ROLE_PERMISSIONS.get(role, frozenset())
 
 
-async def get_current_active_user(user_id: UserIdDep, db: DbDep) -> User:
-    try:
-        user_uuid = UUID(user_id)
-    except ValueError:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required") from None
-    try:
-        result = await db.execute(select(User).where(User.id == user_uuid))
-        user = result.scalar_one_or_none()
-    except Exception as error:
-        if is_database_unavailable(error):
-            if hasattr(db, "rollback"):
-                try:
-                    await db.rollback()
-                except Exception:  # noqa: BLE001 - preserve original dependency failure
-                    pass
-            log_dependency_failure("auth.active_user_lookup", "postgresql", error)
-            raise auth_unavailable() from None
-        raise
+async def get_current_active_user(user: AuthenticatedUserDep) -> User:
+    """Enforce active-account and role checks on the unified authenticated user.
+
+    Authentication itself is resolved by ``get_current_authenticated_user`` for
+    legacy sessions and WorkOS bearer tokens according to WORKOS_AUTH_MODE.
+    """
     if user is None or not user.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
     if user.role not in VALID_ROLES:

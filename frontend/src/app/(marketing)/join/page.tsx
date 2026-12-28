@@ -190,7 +190,7 @@ export default function Join() {
                 <div>
                   <h3 className="text-sm font-semibold text-slate-100">WorkOS Staging</h3>
                   <p className="mt-1 text-xs leading-relaxed text-slate-400">
-                    WorkOS verifies a separate identity. Account linking and access to existing HackTrack data are not enabled yet.
+                    Sign in or create a HackTrack account with WorkOS. Existing HackTrack accounts must sign in with email and password, then link WorkOS from the profile page.
                   </p>
                 </div>
                 {workosAuth.ready ? (

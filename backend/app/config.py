@@ -71,6 +71,8 @@ class Settings(BaseSettings):
     WORKOS_ACCESS_TOKEN_TOLERANCE_SECONDS: int = Field(default=30, ge=0, le=300)
     WORKOS_JWKS_CACHE_TTL_SECONDS: int = Field(default=300, ge=30, le=86400)
     WORKOS_MANAGEMENT_API_KEY: Optional[SecretStr] = None
+    WORKOS_LINK_INTENT_TTL_SECONDS: int = Field(default=300, ge=30, le=1800)
+    WORKOS_LINK_REAUTH_MAX_AGE_SECONDS: int = Field(default=900, ge=60, le=86400)
 
     # ─── Map configuration ──────────────────────────────────────
     # Public vector-tile style URL. Replaceable without code changes.

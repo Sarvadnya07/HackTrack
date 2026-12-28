@@ -8,7 +8,7 @@ from sqlalchemy.exc import OperationalError, ProgrammingError
 
 from app.api.routes import admin
 from app.auth_state import MemoryAuthState
-from app.dependencies import get_current_user_id, get_db
+from app.dependencies import get_current_authenticated_user, get_db
 
 
 class ScalarRows:
@@ -91,10 +91,10 @@ def admin_client():
 
 
 def request_as(app, user):
-    async def override_user_id():
-        return str(user.id)
+    async def override_user():
+        return user
 
-    app.dependency_overrides[get_current_user_id] = override_user_id
+    app.dependency_overrides[get_current_authenticated_user] = override_user
 
 
 def test_admin_users_rejects_anonymous_request(admin_client):

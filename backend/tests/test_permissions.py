@@ -18,7 +18,7 @@ from app.core.permissions import (
     require_permission,
     require_roles,
 )
-from app.dependencies import get_current_user_id
+from app.dependencies import LegacySession, get_current_authenticated_user, get_current_user_id
 
 
 class Result:
@@ -104,15 +104,17 @@ def test_permission_dependency_denies_user_and_invalid_role():
 
 
 def test_active_user_dependency_rejects_inactive_and_invalid_role():
-    user_id = str(uuid4())
     with pytest.raises(HTTPException) as inactive:
-        asyncio.run(get_current_active_user(user_id, Database(active_user("admin", False))))
+        asyncio.run(get_current_active_user(active_user("admin", False)))
     assert inactive.value.status_code == 401
     with pytest.raises(HTTPException) as invalid:
-        asyncio.run(get_current_active_user(user_id, Database(active_user("superuser", True))))
+        asyncio.run(get_current_active_user(active_user("superuser", True)))
     assert invalid.value.status_code == 403
     admin = active_user()
-    assert asyncio.run(get_current_active_user(user_id, Database(admin))) is admin
+    assert asyncio.run(get_current_active_user(admin)) is admin
+    with pytest.raises(HTTPException) as missing:
+        asyncio.run(get_current_active_user(None))
+    assert missing.value.status_code == 401
 
 
 def test_session_dependency_rejects_anonymous_request():
@@ -170,13 +172,15 @@ def test_active_user_dependency_converts_db_outage_to_503_without_leaking_sql():
         async def execute(self, _query):
             raise ProgrammingError("SELECT bad_col FROM users", {}, RuntimeError("syntax error"))
 
+    request = authenticated_request(user_id)
+    legacy = LegacySession(user_id=user_id, token_id="t", exp=0, issued_at=0)
     for broken_db in (OperationalDb(), TimeoutDb()):
         with pytest.raises(HTTPException) as exc:
-            asyncio.run(get_current_active_user(user_id, broken_db))
+            asyncio.run(get_current_authenticated_user(request, broken_db, None, legacy))
         assert exc.value.status_code == 503
         assert exc.value.headers["Retry-After"] == "5"
         assert "SELECT" not in exc.value.detail
         assert "postgresql://" not in exc.value.detail
 
     with pytest.raises(ProgrammingError):
-        asyncio.run(get_current_active_user(user_id, ProgrammingDb()))
+        asyncio.run(get_current_authenticated_user(request, ProgrammingDb(), None, legacy))
