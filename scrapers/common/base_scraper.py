@@ -18,6 +18,8 @@ logger = logging.getLogger("hacktrack.scrapers")
 
 def _assert_public_ip(raw_ip: str, host: str) -> None:
     addr = ipaddress.ip_address(raw_ip)
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        addr = addr.ipv4_mapped
     if addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_reserved or addr.is_unspecified:
         raise ValueError(f"Blocked non-public IP address for {host}: {raw_ip}")
 
@@ -108,26 +110,47 @@ class BaseScraper(ABC):
             self._robots_cache[origin] = parser
         return self._robots_cache[origin].can_fetch(self.user_agent, url)
 
-    async def fetch_json(self, url: str, *, params: dict | None = None) -> dict | list:
+    async def fetch_json(self, url: str, *, params: dict | None = None, max_redirects: int = 3) -> dict | list:
+        from urllib.parse import urljoin
+
         validate_public_http_url(url, resolve_dns=True)
         headers = {"User-Agent": self.user_agent, "Accept": "application/json"}
         last_error: Exception | None = None
-        async with httpx.AsyncClient(timeout=self.timeout_seconds, headers=headers, follow_redirects=True) as client:
+        async with httpx.AsyncClient(
+            timeout=self.timeout_seconds,
+            headers=headers,
+            follow_redirects=False,
+            trust_env=False,
+        ) as client:
             if not await self._is_allowed_by_robots(client, url):
                 raise PermissionError(f"Blocked by robots.txt for {url}")
             for attempt in range(self.max_retries + 1):
                 await self._respect_rate_limit()
+                current_url = url
+                current_params = params
                 try:
-                    response = await client.get(url, params=params)
-                    response.raise_for_status()
-                    return response.json()
+                    for _hop in range(max_redirects + 1):
+                        validate_public_http_url(current_url, resolve_dns=True)
+                        response = await client.get(current_url, params=current_params)
+                        if response.status_code in {301, 302, 303, 307, 308}:
+                            location = response.headers.get("location")
+                            if not location:
+                                raise ValueError("Redirect missing Location header")
+                            current_url = urljoin(current_url, location)
+                            current_params = None
+                            continue
+                        response.raise_for_status()
+                        return response.json()
+                    raise ValueError(f"Too many redirects fetching {url}")
+                except ValueError:
+                    raise
                 except Exception as exc:  # noqa: BLE001 - retry loop
                     last_error = exc
                     logger.warning(
                         "Scraper %s fetch attempt %d failed for %s: %s",
                         self.source_name,
                         attempt + 1,
-                        url,
+                        current_url,
                         type(exc).__name__,
                     )
                     if attempt < self.max_retries:

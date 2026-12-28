@@ -21,6 +21,11 @@ import type {
   NotificationPreferences,
   AnalyticsOverviewResponse,
   AnalyticsOpsResponse,
+  EventSubmissionRecord,
+  EventSubmissionListResponse,
+  EventSubmissionCreatePayload,
+  SubmissionStatus,
+  ReviewAction,
   Internship,
   ChatMessage,
   ActivityItem,
@@ -403,6 +408,37 @@ export const analyticsApi = {
     await apiRequest<{ status: string }>("/analytics/events", {
       method: "POST",
       body: JSON.stringify({ event_type, related_event_id: related_event_id ?? null, meta: meta ?? {} }),
+    });
+  },
+};
+
+// ─── Event Submissions API ────────────────────────────────────
+
+export const submissionsApi = {
+  create: async (payload: EventSubmissionCreatePayload): Promise<EventSubmissionRecord> => {
+    return apiRequest<EventSubmissionRecord>("/submissions", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  mine: async (): Promise<EventSubmissionListResponse> => {
+    return apiRequest<EventSubmissionListResponse>("/submissions/mine");
+  },
+
+  listAdmin: async (status?: SubmissionStatus): Promise<EventSubmissionListResponse> => {
+    const query = status ? `?status=${encodeURIComponent(status)}` : "";
+    return apiRequest<EventSubmissionListResponse>(`/submissions${query}`);
+  },
+
+  review: async (
+    id: string,
+    action: ReviewAction,
+    moderation_note?: string,
+  ): Promise<EventSubmissionRecord> => {
+    return apiRequest<EventSubmissionRecord>(`/submissions/${requireEventId(id)}/review`, {
+      method: "POST",
+      body: JSON.stringify({ action, moderation_note: moderation_note || null }),
     });
   },
 };

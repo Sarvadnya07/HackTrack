@@ -11,7 +11,7 @@ def test_single_linear_migration_head_from_initial_revision():
     config = Config(str(BACKEND_DIR / "alembic.ini"))
     config.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
     script = ScriptDirectory.from_config(config)
-    assert script.get_heads() == ["010_operational_foundation"]
+    assert script.get_heads() == ["011_event_submissions"]
     revisions = list(script.walk_revisions())
     assert [revision.revision for revision in reversed(revisions)] == [
         "001", "002_role_constraint", "003_admin_audit", "004_event_foundation",
@@ -19,6 +19,7 @@ def test_single_linear_migration_head_from_initial_revision():
         "008_add_user_identities",
         "009_notifications",
         "010_operational_foundation",
+        "011_event_submissions",
     ]
     assert script.get_revision("001").down_revision is None
     assert script.get_revision("002_role_constraint").down_revision == "001"
@@ -30,6 +31,7 @@ def test_single_linear_migration_head_from_initial_revision():
     assert script.get_revision("008_add_user_identities").down_revision == "007_users_email_ci_unique"
     assert script.get_revision("009_notifications").down_revision == "008_add_user_identities"
     assert script.get_revision("010_operational_foundation").down_revision == "009_notifications"
+    assert script.get_revision("011_event_submissions").down_revision == "010_operational_foundation"
 
 
 def test_role_migration_has_preflight_and_preserves_unknown_values():

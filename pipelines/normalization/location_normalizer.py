@@ -1,4 +1,4 @@
-"""Pune area, pincode, and college ecosystem normalization.
+"""Pune area, pincode, college ecosystem, and Maharashtra city normalization.
 
 Only well-known static mappings are applied; coordinates are never fabricated.
 """
@@ -31,12 +31,19 @@ PUNE_AREAS: dict[str, tuple[str, str | None]] = {
     "dhankawadi": ("Dhankawadi", "411043"),
     "senapati bapat road": ("SB Road", "411016"),
     "sb road": ("SB Road", "411016"),
+    "bibwewadi": ("Bibwewadi", "411037"),
+    "karve nagar": ("Karve Nagar", "411052"),
+    "akurdi": ("Akurdi", "411044"),
+    "ganeshkhind": ("Ganeshkhind", "411007"),
+    "lavale": ("Lavale", "412115"),
+    "kondhwa": ("Kondhwa", "411048"),
 }
 
 PUNE_COLLEGES: dict[str, tuple[str, str, str]] = {
     "coep": ("COEP Technological University", "Shivajinagar", "411005"),
     "pict": ("Pune Institute of Computer Technology", "Dhankawadi", "411043"),
     "vit pune": ("Vishwakarma Institute of Technology", "Bibwewadi", "411037"),
+    "vit bibwewadi": ("Vishwakarma Institute of Technology", "Bibwewadi", "411037"),
     "mit-wpu": ("MIT World Peace University", "Kothrud", "411038"),
     "mit wpu": ("MIT World Peace University", "Kothrud", "411038"),
     "sppu": ("Savitribai Phule Pune University", "Ganeshkhind", "411007"),
@@ -45,6 +52,23 @@ PUNE_COLLEGES: dict[str, tuple[str, str, str]] = {
     "pccoe": ("Pimpri Chinchwad College of Engineering", "Akurdi", "411044"),
     "symphony": ("Symbiosis Institute of Technology", "Lavale", "412115"),
     "sit pune": ("Symbiosis Institute of Technology", "Lavale", "412115"),
+    "iiit pune": ("Indian Institute of Information Technology Pune", "Kondhwa", "411048"),
+    "fergusson college": ("Fergusson College", "Shivajinagar", "411004"),
+    "sinhgad college": ("Sinhgad College of Engineering", "Vadgaon Budruk", "411041"),
+}
+
+MAHARASHTRA_CITIES: dict[str, str] = {
+    "mumbai": "Mumbai",
+    "navi mumbai": "Navi Mumbai",
+    "thane": "Thane",
+    "nashik": "Nashik",
+    "nagpur": "Nagpur",
+    "kolhapur": "Kolhapur",
+    "chhatrapati sambhajinagar": "Chhatrapati Sambhajinagar",
+    "aurangabad": "Chhatrapati Sambhajinagar",
+    "solapur": "Solapur",
+    "satara": "Satara",
+    "amravati": "Amravati",
 }
 
 _PINCODE_RE = re.compile(r"\b(41[0-2]\d{3})\b")
@@ -72,7 +96,7 @@ def normalize_location(
     pincode: str | None = None,
     event_format: str | None = None,
 ) -> NormalizedLocation:
-    """Normalize location metadata and enrich verified Pune areas/pincodes."""
+    """Normalize location metadata and enrich verified Pune/Maharashtra entries."""
     combined = " ".join(part for part in (location, venue, city, state, country) if part).lower()
 
     fmt = (event_format or "").strip().lower()
@@ -121,6 +145,19 @@ def normalize_location(
         detected_city = "Pune"
     if detected_city and detected_city.lower() == "pune":
         detected_city = "Pune"
+        detected_state = detected_state or "Maharashtra"
+        detected_country = detected_country or "India"
+
+    if detected_city is None:
+        # Check longer city names first (e.g., "navi mumbai" before "mumbai").
+        for key in sorted(MAHARASHTRA_CITIES, key=len, reverse=True):
+            if re.search(rf"\b{re.escape(key)}\b", combined):
+                detected_city = MAHARASHTRA_CITIES[key]
+                detected_state = detected_state or "Maharashtra"
+                detected_country = detected_country or "India"
+                break
+    elif detected_city.lower() in MAHARASHTRA_CITIES:
+        detected_city = MAHARASHTRA_CITIES[detected_city.lower()]
         detected_state = detected_state or "Maharashtra"
         detected_country = detected_country or "India"
 

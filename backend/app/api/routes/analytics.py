@@ -224,3 +224,44 @@ async def get_analytics_ops(
         activity_counts_7d=[CountBucket(label=str(k), count=int(v)) for k, v in activity_rows],
         computed_at=now,
     )
+
+
+class SourceCatalogItem(BaseModel):
+    name: str
+    label: str
+    source_type: str
+    policy_status: str
+    enabled_by_default: bool
+    freshness_sla_hours: int
+    region: str
+    access_notes: str
+
+
+@router.get("/sources", response_model=list[SourceCatalogItem])
+async def get_source_catalog(
+    response: Response,
+    _admin: User = Depends(require_admin),
+) -> list[SourceCatalogItem]:
+    """Admin-only view of configured event ingestion sources and policy statuses."""
+    import sys
+    from pathlib import Path
+
+    repo_root = Path(__file__).resolve().parents[4]
+    if str(repo_root) not in sys.path:
+        sys.path.insert(0, str(repo_root))
+    from scrapers.registry import list_source_catalog
+
+    response.headers["Cache-Control"] = "no-store"
+    return [
+        SourceCatalogItem(
+            name=item.name,
+            label=item.label,
+            source_type=item.source_type,
+            policy_status=item.policy_status,
+            enabled_by_default=item.enabled_by_default,
+            freshness_sla_hours=item.freshness_sla_hours,
+            region=item.region,
+            access_notes=item.access_notes,
+        )
+        for item in list_source_catalog()
+    ]

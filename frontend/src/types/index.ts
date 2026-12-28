@@ -351,3 +351,56 @@ export interface AnalyticsOpsResponse {
   activity_counts_7d: AnalyticsCountBucket[];
   computed_at: string;
 }
+
+/** Backend /submissions contracts. */
+export type SubmissionStatus = "pending" | "approved" | "rejected" | "changes_requested";
+export type ReviewAction = "approve" | "reject" | "request_changes";
+
+export interface EventSubmissionRecord {
+  id: string;
+  submitted_by: string;
+  title: string;
+  description: string | null;
+  organizer: string | null;
+  category: string;
+  event_type: string | null;
+  format: "online" | "offline" | "hybrid";
+  city: string | null;
+  venue: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  registration_deadline: string | null;
+  registration_url: string | null;
+  source_url: string | null;
+  prize_pool: string | null;
+  eligibility: string | null;
+  status: SubmissionStatus;
+  moderation_note: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  published_event_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface EventSubmissionListResponse {
+  data: EventSubmissionRecord[];
+  total: number;
+}
+
+export interface EventSubmissionCreatePayload {
+  title: string;
+  description?: string | null;
+  organizer?: string | null;
+  category: string;
+  event_type?: string | null;
+  format: "online" | "offline" | "hybrid";
+  city?: string | null;
+  venue?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
+  registration_url?: string | null;
+  source_url?: string | null;
+  prize_pool?: string | null;
+  eligibility?: string | null;
+}

@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { ArrowLeft, CalendarDays, ExternalLink, MapPin, RotateCw } from "lucide-react";
 import { useEvent } from "@/hooks/useDiscover";
 import { BookmarkButton } from "@/components/discover/BookmarkButton";
+import { AddToCalendarButton } from "@/components/events/AddToCalendarButton";
 import type { EventApiRecord } from "@/types";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -82,13 +83,16 @@ function EventDetail({ event }: { event: EventApiRecord }) {
               {location && <span className="inline-flex items-center gap-2"><MapPin className="h-4 w-4 text-brand-blue" />{location}</span>}
             </div>
           )}
-          <div className="max-w-xs">
-            <BookmarkButton
-              eventId={event.id}
-              eventTitle={event.title}
-              saveAllowed={event.status === "published"}
-              variant="detail"
-            />
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="min-w-[200px] max-w-xs flex-1">
+              <BookmarkButton
+                eventId={event.id}
+                eventTitle={event.title}
+                saveAllowed={event.status === "published"}
+                variant="detail"
+              />
+            </div>
+            <AddToCalendarButton event={event} />
           </div>
         </div>
       </header>

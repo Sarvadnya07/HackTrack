@@ -20,6 +20,11 @@ from app.config import settings
 from app.dependencies import DbDep, OptionalUserIdDep
 from app.models.event import Event
 from app.models.user import User
+from app.services.ai.router import (
+    AllProvidersUnavailableError,
+    build_router_from_env,
+    sanitize_untrusted_context,
+)
 
 router = APIRouter(prefix="/api", tags=["ai-chat"])
 logger = logging.getLogger("hacktrack.chat")
@@ -69,7 +74,7 @@ class ChatResponseMessage(BaseModel):
     sources: list[GroundedSource] = []
     timestamp: str
     mode: Literal["api", "demo", "unavailable"] = "demo"
-    provider: Literal["openai", "gemini", "demo"] | None = "demo"
+    provider: Literal["openai", "gemini", "groq", "openrouter", "local", "demo"] | None = "demo"
 
 
 def _now_iso() -> str:
@@ -279,7 +284,10 @@ async def _call_gemini(message: str, history: list[ChatMessageIn], context: str 
     return text
 
 
-def _unavailable_response(provider: Literal["openai", "gemini"], sources: list[GroundedSource]) -> ChatResponseMessage:
+def _unavailable_response(
+    provider: Literal["openai", "gemini", "groq", "openrouter", "local"],
+    sources: list[GroundedSource],
+) -> ChatResponseMessage:
     return ChatResponseMessage(
         id=str(uuid.uuid4()),
         text=f"The configured AI provider ({provider}) is currently unavailable or timed out. Please try again shortly.",
@@ -309,10 +317,12 @@ async def chat(
         )
 
     context, sources = await _retrieve_grounded_context(db, cleaned_message, user_id)
+    safe_context = sanitize_untrusted_context(context) if context else ""
 
+    # Preserve existing OpenAI/Gemini fast paths (directly patchable in legacy tests)
     if settings.OPENAI_API_KEY:
         try:
-            text = await _call_openai(cleaned_message, body.history, context)
+            text = await _call_openai(cleaned_message, body.history, safe_context)
             return ChatResponseMessage(
                 id=str(uuid.uuid4()),
                 text=text,
@@ -328,7 +338,7 @@ async def chat(
 
     if settings.GEMINI_API_KEY:
         try:
-            text = await _call_gemini(cleaned_message, body.history, context)
+            text = await _call_gemini(cleaned_message, body.history, safe_context)
             return ChatResponseMessage(
                 id=str(uuid.uuid4()),
                 text=text,
@@ -341,5 +351,42 @@ async def chat(
         except Exception as exc:  # noqa: BLE001 - provider boundary
             logger.warning("Gemini chat call failed: %s", type(exc).__name__)
             return _unavailable_response("gemini", sources)
+
+    # Task-based router for additional configured providers (Groq, OpenRouter, Local)
+    import os
+
+    ai_router = build_router_from_env(
+        groq_api_key=os.getenv("GROQ_API_KEY"),
+        openrouter_api_key=os.getenv("OPENROUTER_API_KEY"),
+        local_base_url=os.getenv("LOCAL_AI_BASE_URL"),
+        ai_model=settings.AI_MODEL,
+    )
+    candidates = ai_router.select_candidates("chat")
+    if candidates:
+        system_prompt = _SYSTEM_PROMPT + (f"\n\n{safe_context}" if safe_context else "")
+        router_messages = [
+            {"role": "user" if item.sender == "user" else "assistant", "content": item.text}
+            for item in body.history[-_MAX_HISTORY_TURNS:]
+        ]
+        router_messages.append({"role": "user", "content": cleaned_message})
+        try:
+            ai_response = await ai_router.complete(
+                "chat",
+                system_prompt=system_prompt,
+                messages=router_messages,
+                temperature=0.4,
+            )
+            return ChatResponseMessage(
+                id=str(uuid.uuid4()),
+                text=ai_response.text,
+                actions=[{"label": s.title[:32], "href": s.href} for s in sources[:3]],
+                sources=sources,
+                timestamp=_now_iso(),
+                mode="api",
+                provider=ai_response.provider,
+            )
+        except AllProvidersUnavailableError as exc:
+            logger.warning("AI router chat failed (configured=%s)", exc.configured)
+            return _unavailable_response(candidates[0].name, sources)
 
     return _build_demo_response(cleaned_message, sources)

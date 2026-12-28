@@ -1,8 +1,8 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, Clock, Database, RotateCw, Server } from "lucide-react";
-import { analyticsApi } from "@/services/api";
+import { analyticsApi, submissionsApi } from "@/services/api";
 
 function statusClass(status: string): string {
   if (status === "succeeded") return "border-brand-emerald/30 bg-brand-emerald/10 text-brand-emerald";
@@ -19,6 +19,7 @@ function formatTs(value: string | null): string {
 }
 
 export default function AdminOverviewPage() {
+  const queryClient = useQueryClient();
   const opsQuery = useQuery({
     queryKey: ["analytics", "ops"],
     queryFn: () => analyticsApi.ops(),
@@ -29,10 +30,25 @@ export default function AdminOverviewPage() {
     queryFn: () => analyticsApi.overview(),
   });
 
+  const pendingSubsQuery = useQuery({
+    queryKey: ["submissions", "admin", "pending"],
+    queryFn: () => submissionsApi.listAdmin("pending"),
+  });
+
+  const reviewMutation = useMutation({
+    mutationFn: ({ id, action, note }: { id: string; action: "approve" | "reject" | "request_changes"; note?: string }) =>
+      submissionsApi.review(id, action, note),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["submissions", "admin"] });
+      void queryClient.invalidateQueries({ queryKey: ["analytics", "overview"] });
+    },
+  });
+
   const ops = opsQuery.data;
   const overview = overviewQuery.data;
   const jobRuns = ops?.recent_job_runs ?? [];
   const activity = ops?.activity_counts_7d ?? [];
+  const pendingSubs = pendingSubsQuery.data?.data ?? [];
 
   return (
     <div className="space-y-6">
@@ -145,6 +161,58 @@ export default function AdminOverviewPage() {
               </tbody>
             </table>
           </div>
+        )}
+      </section>
+
+      {/* Event Submission Moderation Queue */}
+      <section aria-label="Pending event submissions" className="rounded-2xl border border-white/5 bg-[#090e19] p-5">
+        <div className="flex items-center justify-between">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-300">Event Submission Moderation Queue</h2>
+          <span className="text-xs text-slate-500">{pendingSubs.length} pending</span>
+        </div>
+        {pendingSubsQuery.isPending && <p className="mt-3 text-xs text-slate-500">Loading submissions…</p>}
+        {pendingSubsQuery.data && pendingSubs.length === 0 && (
+          <p className="mt-3 text-sm text-slate-500">No pending community submissions.</p>
+        )}
+        {pendingSubs.length > 0 && (
+          <ul className="mt-4 space-y-3">
+            {pendingSubs.map((sub) => (
+              <li key={sub.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/5 bg-[#070a13] p-4">
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-white">{sub.title}</p>
+                  <p className="mt-0.5 text-xs text-slate-400">
+                    {sub.category} · {sub.format}{sub.city ? ` · ${sub.city}` : ""}{sub.organizer ? ` · ${sub.organizer}` : ""}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={reviewMutation.isPending}
+                    onClick={() => reviewMutation.mutate({ id: sub.id, action: "approve" })}
+                    className="rounded-lg border border-brand-emerald/40 bg-brand-emerald/10 px-3 py-1.5 text-xs font-semibold text-brand-emerald hover:bg-brand-emerald/20 disabled:opacity-50"
+                  >
+                    Approve
+                  </button>
+                  <button
+                    type="button"
+                    disabled={reviewMutation.isPending}
+                    onClick={() => reviewMutation.mutate({ id: sub.id, action: "request_changes", note: "Please provide more details." })}
+                    className="rounded-lg border border-amber-400/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-500/20 disabled:opacity-50"
+                  >
+                    Request changes
+                  </button>
+                  <button
+                    type="button"
+                    disabled={reviewMutation.isPending}
+                    onClick={() => reviewMutation.mutate({ id: sub.id, action: "reject", note: "Does not meet listing criteria." })}
+                    className="rounded-lg border border-red-400/40 bg-red-950/30 px-3 py-1.5 text-xs font-semibold text-red-300 hover:bg-red-950/50 disabled:opacity-50"
+                  >
+                    Reject
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
 
