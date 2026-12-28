@@ -1,383 +1,269 @@
 "use client";
 
-import { ShieldAlert, Users, Award, TrendingUp, CheckCircle, XCircle, ChevronDown, RotateCw, ExternalLink, Filter } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
-import { useState, useMemo } from "react";
+import Link from "next/link";
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Bell, Check, CheckCheck, RotateCw, SlidersHorizontal, Trash2 } from "lucide-react";
+import { notificationsApi } from "@/services/api";
+import type { NotificationApiRecord, NotificationPreferences, NotificationPriority } from "@/types";
 
-interface AlertItem {
-  id: string;
-  category: "Trending" | "Team Invitations" | "Deadlines" | "Recommendations";
-  priority: "High" | "Normal" | "Low";
-  timeLabel: string;
-  title: string;
-  description: string;
-  icon: LucideIcon;
-  actions: string[];
-  section: "Today" | "Yesterday";
+const notificationKeys = {
+  all: ["notifications"] as const,
+  list: (filters: { priority?: NotificationPriority; is_read?: boolean }) =>
+    ["notifications", "list", filters] as const,
+};
+
+function priorityBadge(priority: NotificationPriority): string {
+  if (priority === "high") return "border-red-500/30 bg-red-950/30 text-red-300";
+  if (priority === "low") return "border-white/10 bg-white/5 text-slate-400";
+  return "border-brand-blue/20 bg-brand-blue/10 text-brand-blue";
 }
 
-export default function Notifications() {
-  const [showTrending, setShowTrending] = useState(true);
-  const [showInvites, setShowInvites] = useState(true);
-  const [showDeadlines, setShowDeadlines] = useState(true);
-  const [showRecs, setShowRecs] = useState(false);
-  const [selectedPriority, setSelectedPriority] = useState<"High" | "Normal" | "Low" | "All">("All");
-  
-  // Interactive list of notifications
-  const [alerts, setAlerts] = useState<AlertItem[]>([
-    {
-      id: "alert-1",
-      category: "Deadlines",
-      priority: "High",
-      timeLabel: "2 hours ago",
-      title: "Critical Vulnerability Patch Required",
-      description: "Security scan detected high-severity CVE-2023-XYZ in repository core-auth-service. Action required before next deployment cycle.",
-      icon: ShieldAlert,
-      actions: ["Review Patch", "Dismiss"],
-      section: "Today",
-    },
-    {
-      id: "alert-2",
-      category: "Team Invitations",
-      priority: "Normal",
-      timeLabel: "4 hours ago",
-      title: "Project Invitation: Project Nebula",
-      description: "Sarah Jenkins invited you to join the architecture planning committee for the Q3 Nebula initiation.",
-      icon: Users,
-      actions: ["Accept Invite", "Decline"],
-      section: "Today",
-    },
-    {
-      id: "alert-3",
-      category: "Trending",
-      priority: "Low",
-      timeLabel: "Yesterday, 14:30",
-      title: "Trending Repository in your Network",
-      description: "The repository rust-wasm-runtime is trending among engineers you follow. It has gained 450+ stars this week.",
-      icon: TrendingUp,
-      actions: ["Star", "Explore"],
-      section: "Yesterday",
-    },
-    {
-      id: "alert-4",
-      category: "Recommendations",
-      priority: "Normal",
-      timeLabel: "Yesterday, 09:15",
-      title: "AI Match: Senior Rust Engineer Role",
-      description: "Based on your recent open-source contributions, you have a 94% skill match for a new opening at Quantum Dynamics.",
-      icon: Award,
-      actions: ["View Match Details"],
-      section: "Yesterday",
-    }
-  ]);
+function formatCreatedAt(value: string): string {
+  const dt = new Date(value);
+  if (Number.isNaN(dt.getTime())) return "Unknown time";
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(dt);
+}
 
-  const [inviteStatus, setInviteStatus] = useState<"pending" | "accepted" | "declined">("pending");
+export default function NotificationsPage() {
+  const queryClient = useQueryClient();
+  const [priority, setPriority] = useState<NotificationPriority | "all">("all");
+  const [readFilter, setReadFilter] = useState<"all" | "unread" | "read">("all");
 
-  // Dynamic filter pipeline
-  const filteredAlerts = useMemo(() => {
-    return alerts.filter((alert) => {
-      // 1. Filter by categories checklists
-      if (alert.category === "Trending" && !showTrending) return false;
-      if (alert.category === "Team Invitations" && !showInvites) return false;
-      if (alert.category === "Deadlines" && !showDeadlines) return false;
-      if (alert.category === "Recommendations" && !showRecs) return false;
-
-      // 2. Filter by priority pills
-      if (selectedPriority !== "All" && alert.priority !== selectedPriority) return false;
-
-      return true;
-    });
-  }, [alerts, showTrending, showInvites, showDeadlines, showRecs, selectedPriority]);
-
-  // Actions handling
-  const handleDismiss = (id: string) => {
-    setAlerts(alerts.filter(a => a.id !== id));
+  const queryFilters = {
+    priority: priority === "all" ? undefined : priority,
+    is_read: readFilter === "all" ? undefined : readFilter === "read",
   };
 
-  const handleActionClick = (alertId: string, actionName: string) => {
-    if (actionName === "Dismiss") {
-      handleDismiss(alertId);
-    } else if (actionName === "Accept Invite") {
-      setInviteStatus("accepted");
-      // Replace description with successful status
-      setAlerts(alerts.map(a => a.id === alertId ? { ...a, description: "You have accepted the invite to join Project Nebula.", actions: [] } : a));
-    } else if (actionName === "Decline") {
-      setInviteStatus("declined");
-      setAlerts(alerts.map(a => a.id === alertId ? { ...a, description: "You have declined the invite.", actions: [] } : a));
-    }
-  };
+  const notificationsQuery = useQuery({
+    queryKey: notificationKeys.list(queryFilters),
+    queryFn: () => notificationsApi.list({ ...queryFilters, page: 1, page_size: 50 }),
+  });
+
+  const markReadMutation = useMutation({
+    mutationFn: (id: string) => notificationsApi.markRead(id),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: notificationKeys.all }),
+  });
+
+  const markAllReadMutation = useMutation({
+    mutationFn: () => notificationsApi.markAllRead(),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: notificationKeys.all }),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => notificationsApi.remove(id),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: notificationKeys.all }),
+  });
+
+  const prefsQuery = useQuery({
+    queryKey: ["notifications", "preferences"],
+    queryFn: () => notificationsApi.getPreferences(),
+  });
+
+  const updatePrefsMutation = useMutation({
+    mutationFn: (patch: Partial<NotificationPreferences>) => notificationsApi.updatePreferences(patch),
+    onSuccess: (next) => queryClient.setQueryData(["notifications", "preferences"], next),
+  });
+
+  const items: NotificationApiRecord[] = notificationsQuery.data?.data ?? [];
+  const unreadCount = notificationsQuery.data?.unread_count ?? 0;
 
   return (
-    <>
-      <div className="space-y-6 max-w-6xl">
-        
-        {/* Main Header description */}
-        <section className="border-b border-white/5 pb-4">
-          <h2 className="text-2xl font-bold tracking-tight text-white">Notifications Center</h2>
-          <p className="text-xs font-semibold text-slate-400 tracking-wide mt-1">
-            Centralized feed of AI-prioritized alerts and system events.
+    <div className="mx-auto max-w-5xl space-y-6 pb-12">
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-white/5 pb-5">
+        <div>
+          <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.22em] text-brand-blue">
+            <Bell className="h-4 w-4" aria-hidden="true" /> Persistent Alerts
           </p>
-        </section>
-
-        {/* Categories, Priority and Feed split layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          
-          {/* LEFT SUB-COLUMN: Categories Checklists & Priorities */}
-          <div className="lg:col-span-3 space-y-6">
-            
-            {/* Category Card */}
-            <div className="glass-panel rounded-2xl p-5 border border-white/5 space-y-4">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-300 block border-b border-white/5 pb-2">
-                Categories
-              </span>
-
-              <div className="space-y-3 pt-1">
-                {[
-                  { label: "Trending", count: 12, state: showTrending, setter: setShowTrending },
-                  { label: "Team Invitations", count: 3, state: showInvites, setter: setShowInvites },
-                  { label: "Deadlines", count: 2, state: showDeadlines, setter: setShowDeadlines },
-                  { label: "Recommendations", count: 5, state: showRecs, setter: setShowRecs }
-                ].map((cat) => (
-                  <label key={cat.label} className="flex items-center justify-between cursor-pointer group text-xs text-slate-400 hover:text-slate-200 transition-colors">
-                    <div className="flex items-center gap-3">
-                      <input
-                        type="checkbox"
-                        checked={cat.state}
-                        onChange={() => cat.setter(!cat.state)}
-                        className="sr-only"
-                      />
-                      <div className={`h-4.5 w-4.5 rounded border flex items-center justify-center transition-all ${
-                        cat.state
-                          ? "bg-brand-indigo/15 border-brand-indigo text-brand-blue"
-                          : "border-slate-800 bg-slate-900 group-hover:border-slate-600"
-                      }`}>
-                        {cat.state && <CheckCircle className="h-3.5 w-3.5 text-brand-blue fill-brand-blue/10 stroke-[2]" />}
-                      </div>
-                      <span className="font-semibold tracking-wide">{cat.label}</span>
-                    </div>
-
-                    <span className="font-mono text-[9px] text-slate-500 font-bold bg-[#090f1d] px-2 py-0.5 rounded-full border border-white/5">
-                      {cat.count}
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </div>
-
-            {/* Priority pills Card */}
-            <div className="glass-panel rounded-2xl p-5 border border-white/5 space-y-4">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-300 block border-b border-white/5 pb-2">
-                Priority
-              </span>
-
-              <div className="flex flex-wrap gap-2 pt-1">
-                {(["All", "High", "Normal", "Low"] as const).map((pri) => (
-                  <button
-                    key={pri}
-                    onClick={() => setSelectedPriority(pri)}
-                    className={`text-[9px] font-bold uppercase tracking-wider px-3.5 py-2 rounded-lg border transition-all ${
-                      selectedPriority === pri
-                        ? "bg-brand-indigo/10 border-brand-indigo/40 text-brand-blue"
-                        : "bg-slate-900 border-white/5 text-slate-500 hover:text-slate-300"
-                    }`}
-                  >
-                    {pri}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-          </div>
-
-          {/* MAIN ALERTS FEED (Today and Yesterday partitions) */}
-          <div className="lg:col-span-9 space-y-8">
-            
-            {filteredAlerts.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-24 border border-dashed border-white/5 rounded-2xl bg-[#090f1d]/20 text-center px-6">
-                <Users className="h-7 w-7 text-slate-600 mb-4" />
-                <p className="text-slate-400 text-sm font-semibold tracking-wide">All caught up!</p>
-                <p className="text-[10px] text-slate-500 mt-1 max-w-xs font-medium">No alerts found matching your active categories or priorities.</p>
-              </div>
-            ) : (
-              <div className="space-y-8">
-                
-                {/* 1. TODAY FEED */}
-                {filteredAlerts.some(a => a.section === "Today") && (
-                  <div className="space-y-4">
-                    <span className="text-xs font-bold uppercase tracking-widest text-slate-500 block border-b border-white/5 pb-1">
-                      Today
-                    </span>
-
-                    <div className="space-y-4">
-                      {filteredAlerts.filter(a => a.section === "Today").map((alert) => {
-                        const Icon = alert.icon;
-                        const isHigh = alert.priority === "High";
-                        return (
-                          <div
-                            key={alert.id}
-                            className={`glass-panel rounded-2xl p-5 border transition-all duration-300 relative flex items-start gap-4 ${
-                              isHigh 
-                                ? "border-red-500/20 bg-gradient-to-br from-red-950/5 via-[#0e1324] to-[#070a13]" 
-                                : "border-white/5"
-                            }`}
-                          >
-                            {/* Alert Icon */}
-                            <div className={`p-2.5 rounded-xl border flex-shrink-0 ${
-                              isHigh 
-                                ? "bg-red-950/20 border-red-500/20 text-red-400" 
-                                : "bg-slate-900 border-white/5 text-brand-blue"
-                            }`}>
-                              <Icon className="h-5 w-5" />
-                            </div>
-
-                            {/* Alert Content */}
-                            <div className="flex-1 space-y-3">
-                              
-                              <div className="flex items-center justify-between text-[10px] font-semibold text-slate-500">
-                                <span className={`uppercase font-bold tracking-widest ${
-                                  isHigh ? "text-red-400" : "text-slate-400"
-                                }`}>
-                                  {alert.category} • {alert.priority}
-                                </span>
-                                <span>{alert.timeLabel}</span>
-                              </div>
-
-                              <div className="space-y-1">
-                                <h4 className="text-sm font-bold text-slate-100 tracking-wide">
-                                  {alert.title}
-                                </h4>
-                                <p className="text-xs text-slate-400 font-normal leading-relaxed">
-                                  {alert.description}
-                                </p>
-                              </div>
-
-                              {/* Action buttons */}
-                              {alert.actions.length > 0 && (
-                                <div className="flex flex-wrap items-center gap-2.5 pt-1.5">
-                                  {alert.actions.map((act) => {
-                                    const isHighlight = act === "Review Patch" || act === "Accept Invite";
-                                    return (
-                                      <button
-                                        key={act}
-                                        onClick={() => handleActionClick(alert.id, act)}
-                                        className={`px-4 py-2 text-[10px] font-bold uppercase tracking-wider transition-all rounded-lg ${
-                                          isHighlight
-                                            ? isHigh
-                                              ? "bg-red-500/10 border border-red-500/25 text-red-400 hover:bg-red-500/20"
-                                              : "bg-brand-indigo/10 border border-brand-indigo/25 text-brand-blue hover:bg-brand-indigo/20"
-                                            : "bg-slate-900 border border-white/5 text-slate-400 hover:text-white"
-                                        }`}
-                                      >
-                                        {act}
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              )}
-
-                            </div>
-
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                {/* 2. YESTERDAY FEED */}
-                {filteredAlerts.some(a => a.section === "Yesterday") && (
-                  <div className="space-y-4">
-                    <span className="text-xs font-bold uppercase tracking-widest text-slate-500 block border-b border-white/5 pb-1">
-                      Yesterday
-                    </span>
-
-                    <div className="space-y-4">
-                      {filteredAlerts.filter(a => a.section === "Yesterday").map((alert) => {
-                        const Icon = alert.icon;
-                        const isMatch = alert.actions.includes("View Match Details");
-                        return (
-                          <div
-                            key={alert.id}
-                            className="glass-panel rounded-2xl p-5 border border-white/5 relative flex items-start gap-4 hover:border-slate-800 transition-colors"
-                          >
-                            {/* Alert Icon */}
-                            <div className="p-2.5 rounded-xl border bg-slate-900 border-white/5 text-slate-500 flex-shrink-0">
-                              <Icon className="h-5 w-5" />
-                            </div>
-
-                            {/* Alert Content */}
-                            <div className="flex-1 space-y-3">
-                              
-                              <div className="flex items-center justify-between text-[10px] font-semibold text-slate-500">
-                                <span className="uppercase font-bold tracking-widest text-slate-400">
-                                  {alert.category}
-                                </span>
-                                <span>{alert.timeLabel}</span>
-                              </div>
-
-                              <div className="space-y-1">
-                                <h4 className="text-sm font-bold text-slate-100 tracking-wide">
-                                  {alert.title}
-                                </h4>
-                                <p className="text-xs text-slate-400 font-normal leading-relaxed">
-                                  {alert.description}
-                                </p>
-                              </div>
-
-                              {/* Actions */}
-                              {isMatch ? (
-                                <div className="pt-1 flex items-center">
-                                  <a
-                                    href="/recommendations"
-                                    className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-brand-blue hover:text-brand-purple transition-all group"
-                                  >
-                                    View Match Details
-                                    <span className="group-hover:translate-x-0.5 transition-transform">→</span>
-                                  </a>
-                                </div>
-                              ) : (
-                                alert.actions.length > 0 && (
-                                  <div className="flex flex-wrap items-center gap-2.5 pt-1.5">
-                                    {alert.actions.map((act) => (
-                                      <button
-                                        key={act}
-                                        onClick={() => handleActionClick(alert.id, act)}
-                                        className="px-4 py-2 bg-slate-900 border border-white/5 text-slate-400 hover:text-white text-[10px] font-bold uppercase tracking-wider rounded-lg transition-all"
-                                      >
-                                        {act}
-                                      </button>
-                                    ))}
-                                  </div>
-                                )
-                              )}
-
-                            </div>
-
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-              </div>
-            )}
-
-            {/* Load More Trigger */}
-            {filteredAlerts.length > 0 && (
-              <div className="pt-4 flex justify-center">
-                <button className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#090f1d] border border-white/5 text-xs font-semibold uppercase tracking-wider text-slate-400 hover:text-white rounded-xl transition-all">
-                  <RotateCw className="h-3.5 w-3.5" />
-                  Load Older Events
-                </button>
-              </div>
-            )}
-
-          </div>
-
+          <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-white">Notifications</h1>
+          <p className="mt-1 text-sm text-slate-400">
+            {notificationsQuery.data
+              ? `${unreadCount} unread ${unreadCount === 1 ? "notification" : "notifications"}`
+              : "Account notifications stored in PostgreSQL."}
+          </p>
         </div>
 
-      </div>
-    </>
+        <button
+          type="button"
+          disabled={unreadCount === 0 || markAllReadMutation.isPending}
+          onClick={() => markAllReadMutation.mutate()}
+          className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-[#090e19] px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-brand-blue/40 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <CheckCheck className="h-4 w-4" aria-hidden="true" />
+          Mark all read
+        </button>
+      </header>
+
+      <section aria-label="Notification filters" className="flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-1 rounded-xl border border-white/5 bg-[#090e19] p-1">
+          {(["all", "unread", "read"] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setReadFilter(value)}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize transition ${
+                readFilter === value
+                  ? "bg-brand-blue/15 text-brand-blue"
+                  : "text-slate-400 hover:text-white"
+              }`}
+            >
+              {value}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-1 rounded-xl border border-white/5 bg-[#090e19] p-1">
+          {(["all", "high", "normal", "low"] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setPriority(value)}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize transition ${
+                priority === value
+                  ? "bg-brand-blue/15 text-brand-blue"
+                  : "text-slate-400 hover:text-white"
+              }`}
+            >
+              {value === "all" ? "All priorities" : value}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {notificationsQuery.isPending && (
+        <div className="space-y-3" role="status" aria-label="Loading notifications">
+          {[0, 1, 2].map((idx) => (
+            <div key={idx} className="h-24 animate-pulse rounded-2xl border border-white/5 bg-white/[0.03]" />
+          ))}
+        </div>
+      )}
+
+      {notificationsQuery.isError && (
+        <div role="alert" className="rounded-2xl border border-red-400/20 bg-red-950/20 p-8 text-center">
+          <h2 className="text-base font-semibold text-white">Notifications could not be loaded</h2>
+          <p className="mt-2 text-sm text-slate-400">
+            {(notificationsQuery.error as { message?: string })?.message || "Please try again shortly."}
+          </p>
+          <button
+            type="button"
+            onClick={() => void notificationsQuery.refetch()}
+            className="mt-5 inline-flex items-center gap-2 rounded-lg border border-white/10 px-4 py-2 text-sm font-semibold text-slate-200 hover:border-brand-blue/40"
+          >
+            <RotateCw className="h-4 w-4" aria-hidden="true" /> Try again
+          </button>
+        </div>
+      )}
+
+      {notificationsQuery.data && items.length === 0 && (
+        <div role="status" className="rounded-2xl border border-white/5 bg-[#090e19] px-6 py-14 text-center">
+          <h2 className="text-lg font-semibold text-white">No notifications to show</h2>
+          <p className="mt-2 text-sm text-slate-400">
+            {readFilter === "all" && priority === "all"
+              ? "You are all caught up. Real deadline and account alerts will appear here."
+              : "No notifications match the selected filters."}
+          </p>
+          <Link
+            href="/discover"
+            className="mt-5 inline-flex rounded-lg bg-brand-blue px-4 py-2 text-sm font-semibold text-white"
+          >
+            Discover events
+          </Link>
+        </div>
+      )}
+
+      {items.length > 0 && (
+        <ul className="space-y-3" aria-label="Notification list">
+          {items.map((item) => (
+            <li
+              key={item.id}
+              className={`rounded-2xl border p-5 transition ${
+                item.is_read
+                  ? "border-white/5 bg-[#090e19]/60 opacity-80"
+                  : "border-brand-blue/20 bg-[#090e19]"
+              }`}
+            >
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${priorityBadge(item.priority)}`}>
+                      {item.priority}
+                    </span>
+                    <span className="rounded border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-300">
+                      {item.type}
+                    </span>
+                    {!item.is_read && (
+                      <span className="h-2 w-2 rounded-full bg-brand-blue" aria-label="Unread" />
+                    )}
+                    <span className="text-xs text-slate-500">{formatCreatedAt(item.created_at)}</span>
+                  </div>
+                  <h2 className="text-base font-bold text-white">{item.title}</h2>
+                  <p className="text-sm leading-relaxed text-slate-400">{item.message}</p>
+                  {item.related_event_id && (
+                    <Link
+                      href={`/events/${encodeURIComponent(item.related_event_id)}`}
+                      className="inline-flex text-xs font-semibold text-brand-blue hover:underline"
+                    >
+                      View related event →
+                    </Link>
+                  )}
+                </div>
+
+                <div className="flex shrink-0 items-center gap-2">
+                  {!item.is_read && (
+                    <button
+                      type="button"
+                      aria-label={`Mark "${item.title}" as read`}
+                      disabled={markReadMutation.isPending}
+                      onClick={() => markReadMutation.mutate(item.id)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1.5 text-xs font-semibold text-slate-300 hover:border-brand-blue/40 hover:text-white"
+                    >
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" /> Read
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    aria-label={`Delete "${item.title}"`}
+                    disabled={deleteMutation.isPending}
+                    onClick={() => deleteMutation.mutate(item.id)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1.5 text-xs font-semibold text-slate-400 hover:border-red-400/40 hover:text-red-300"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {/* Notification Preferences */}
+      {prefsQuery.data && (
+        <section aria-label="Notification preferences" className="rounded-2xl border border-white/5 bg-[#090e19] p-5">
+          <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">
+            <SlidersHorizontal className="h-4 w-4 text-brand-blue" aria-hidden="true" />
+            Alert Preferences
+          </h2>
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            {(
+              [
+                ["deadline_reminders", "Deadline reminders"],
+                ["new_recommendations", "New recommendations"],
+                ["saved_event_updates", "Saved event updates"],
+              ] as const
+            ).map(([key, label]) => (
+              <label key={key} className="flex items-center justify-between gap-3 rounded-xl border border-white/5 bg-[#070a13] px-3.5 py-2.5 text-xs font-semibold text-slate-300">
+                <span>{label}</span>
+                <input
+                  type="checkbox"
+                  checked={prefsQuery.data[key]}
+                  disabled={updatePrefsMutation.isPending}
+                  onChange={(e) => updatePrefsMutation.mutate({ [key]: e.target.checked })}
+                />
+              </label>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
   );
 }

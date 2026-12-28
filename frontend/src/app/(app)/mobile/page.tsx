@@ -1,8 +1,9 @@
 "use client";
 
 import MobileNav from "@/components/shared/MobileNav";
+import Link from "next/link";
 import { useState } from "react";
-import { Sparkles, MapPin, Compass, Flame, Heart, Bell, User, Map, Bot, HeartCrack, ChevronRight, Laptop, Smartphone, Search } from "lucide-react";
+import { MapPin, Compass, Flame, Bell, Bot, Smartphone, Search, Info } from "lucide-react";
 
 export default function MobileAppExperience() {
   const [activeTab, setActiveTab] = useState("home");
@@ -17,6 +18,27 @@ export default function MobileAppExperience() {
   return (
     <>
       <div className="space-y-8 max-w-6xl">
+        {/* Preview / Sample Data Notice */}
+        <div
+          role="status"
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-xs text-amber-200"
+        >
+          <div className="flex items-start sm:items-center gap-2.5">
+            <Info className="h-4 w-4 text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
+            <p>
+              <span className="font-bold uppercase tracking-wider text-amber-300 mr-1.5">
+                Preview / Sample Data
+              </span>
+              This mobile emulator is a UI concept preview; live backend data and native mobile sync are not yet connected.
+            </p>
+          </div>
+          <Link
+            href="/discover"
+            className="shrink-0 self-start sm:self-center text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-lg border border-amber-400/30 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20 transition-colors"
+          >
+            Browse live events
+          </Link>
+        </div>
         
         {/* Page Title & Pipeline Header */}
         <section className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/5 pb-4">

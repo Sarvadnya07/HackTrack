@@ -275,3 +275,159 @@ export interface SystemUser {
   id: string;
   name: string;
 }
+
+/** Backend GET /search response contract. */
+export interface SearchApiResponse {
+  data: EventApiRecord[];
+  pagination: { page: number; page_size: number; total: number; has_next: boolean };
+  query: string | null;
+  engine: string;
+}
+
+/** Backend GET /notifications item contract. */
+export type NotificationPriority = "high" | "normal" | "low";
+
+export interface NotificationApiRecord {
+  id: string;
+  user_id: string;
+  type: string;
+  title: string;
+  message: string;
+  related_event_id: string | null;
+  priority: NotificationPriority;
+  is_read: boolean;
+  delivery_metadata: Record<string, unknown> | null;
+  created_at: string;
+}
+
+export interface NotificationListApiResponse {
+  data: NotificationApiRecord[];
+  pagination: { page: number; page_size: number; total: number; has_next: boolean };
+  unread_count: number;
+}
+
+export interface NotificationUnreadCountResponse {
+  unread_count: number;
+}
+
+/** Backend GET/PATCH /notifications/preferences contract. */
+export interface NotificationPreferences {
+  deadline_reminders: boolean;
+  new_recommendations: boolean;
+  saved_event_updates: boolean;
+  email_enabled: boolean;
+  telegram_enabled: boolean;
+}
+
+/** Backend GET /analytics/overview contract. */
+export interface AnalyticsCountBucket {
+  label: string;
+  count: number;
+}
+
+export interface AnalyticsOverviewResponse {
+  total_events: number;
+  published_events: number;
+  upcoming_deadlines_7d: number;
+  events_by_category: AnalyticsCountBucket[];
+  events_by_city: AnalyticsCountBucket[];
+  events_by_format: AnalyticsCountBucket[];
+  computed_at: string;
+}
+
+export interface JobRunSummary {
+  id: string;
+  job_name: string;
+  status: "running" | "succeeded" | "failed" | "timed_out";
+  attempts: number;
+  started_at: string;
+  finished_at: string | null;
+  duration_ms: number | null;
+  summary: Record<string, unknown> | null;
+}
+
+export interface AnalyticsOpsResponse {
+  recent_job_runs: JobRunSummary[];
+  activity_counts_7d: AnalyticsCountBucket[];
+  computed_at: string;
+}
+
+/** Backend GET /admin/audit-logs response contract. */
+export interface AdminAuditLogRecord {
+  id: string;
+  actor_label: string | null;
+  action: string;
+  target_type: string;
+  target_id: string | null;
+  created_at: string;
+}
+
+export interface AdminAuditLogListResponse {
+  data: AdminAuditLogRecord[];
+  total: number;
+}
+
+/** Backend GET /analytics/sources item contract. */
+export interface SourceCatalogItem {
+  name: string;
+  label: string;
+  source_type: string;
+  policy_status: string;
+  enabled_by_default: boolean;
+  freshness_sla_hours: number;
+  region: string;
+  access_notes: string;
+}
+
+/** Backend /submissions contracts. */
+export type SubmissionStatus = "pending" | "approved" | "rejected" | "changes_requested";
+export type ReviewAction = "approve" | "reject" | "request_changes";
+
+export interface EventSubmissionRecord {
+  id: string;
+  submitted_by: string;
+  title: string;
+  description: string | null;
+  organizer: string | null;
+  category: string;
+  event_type: string | null;
+  format: "online" | "offline" | "hybrid";
+  city: string | null;
+  venue: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  registration_deadline: string | null;
+  registration_url: string | null;
+  source_url: string | null;
+  prize_pool: string | null;
+  eligibility: string | null;
+  status: SubmissionStatus;
+  moderation_note: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  published_event_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface EventSubmissionListResponse {
+  data: EventSubmissionRecord[];
+  total: number;
+}
+
+export interface EventSubmissionCreatePayload {
+  title: string;
+  description?: string | null;
+  organizer?: string | null;
+  category: string;
+  event_type?: string | null;
+  format: "online" | "offline" | "hybrid";
+  city?: string | null;
+  venue?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
+  registration_url?: string | null;
+  source_url?: string | null;
+  prize_pool?: string | null;
+  eligibility?: string | null;
+}
