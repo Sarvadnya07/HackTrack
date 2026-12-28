@@ -129,7 +129,15 @@ def test_parse_ics_empty_input():
     assert parse_ics_events("   \r\n  ") == []
 
 
-def test_ics_scraper_rejects_private_and_loopback_urls(caplog):
+def test_ics_scraper_rejects_private_and_loopback_urls(caplog, monkeypatch):
+    import logging
+
+    scraper_logger = logging.getLogger("hacktrack.scrapers.ics")
+    parent_logger = logging.getLogger("hacktrack")
+    monkeypatch.setattr(scraper_logger, "disabled", False)
+    monkeypatch.setattr(scraper_logger, "propagate", True)
+    monkeypatch.setattr(parent_logger, "disabled", False)
+    monkeypatch.setattr(parent_logger, "propagate", True)
     scraper = IcsFeedScraper(
         feed_urls=[
             "http://127.0.0.1/events.ics",
