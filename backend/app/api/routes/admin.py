@@ -182,6 +182,11 @@ async def trigger_registered_job(
             detail=f"Unknown background job: {job_name}",
         )
     run = await run_job(db, job_name, fn, max_retries=0)
+    if run.error == "skipped_concurrent_lock":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Background job '{job_name}' is already running on another worker",
+        )
     try:
         db.add(
             AdminAuditLog(

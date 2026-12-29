@@ -328,3 +328,44 @@ def test_admin_jobs_list_and_manual_trigger_enforce_rbac_and_audit(admin_client,
     assert len(added_records) == 1
     assert added_records[0].action == "job.run_manual:detect_stale_events"
     assert added_records[0].actor_label == admin_user.email
+
+
+def test_admin_job_trigger_returns_409_on_concurrent_lock(admin_client, monkeypatch):
+    app, users = admin_client
+    added_records = []
+
+    class LockDb:
+        async def execute(self, statement):
+            params = statement.compile().params
+            user_id = next((find_uuid(value) for value in params.values() if find_uuid(value)), None)
+            return Result(value=next((user for user in users if user.id == user_id), None))
+
+        def add(self, obj):
+            added_records.append(obj)
+
+        async def commit(self):
+            return None
+
+    async def override_lock_db():
+        yield LockDb()
+
+    async def locked_run_job(db, job_name, fn, **kwargs):
+        run = type("LockedRun", (), {})()
+        run.id = uuid.uuid4()
+        run.job_name = job_name
+        run.status = "failed"
+        run.attempts = 1
+        run.duration_ms = 0
+        run.summary = None
+        run.error = "skipped_concurrent_lock"
+        return run
+
+    monkeypatch.setattr(admin, "run_job", locked_run_job)
+    app.dependency_overrides[get_db] = override_lock_db
+    request_as(app, next(user for user in users if user.role == "admin"))
+
+    with TestClient(app) as client:
+        resp = client.post("/admin/jobs/detect_stale_events/run")
+    assert resp.status_code == 409
+    assert "already running" in resp.json()["detail"]
+    assert added_records == []
