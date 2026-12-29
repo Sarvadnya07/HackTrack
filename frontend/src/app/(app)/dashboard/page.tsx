@@ -13,10 +13,20 @@ import {
   RotateCw,
   Search,
 } from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { BookmarkButton } from "@/components/discover/BookmarkButton";
 import { useSavedEvents } from "@/hooks/useSavedEvents";
-import type { SavedEventListParams } from "@/services/api";
-import type { EventApiRecord, SavedEventApiRecord } from "@/types";
+import { savedEventsApi, type SavedEventListParams } from "@/services/api";
+import type { EventApiRecord, ParticipationStatus, SavedEventApiRecord } from "@/types";
+
+const PARTICIPATION_STATUS_OPTIONS: ReadonlyArray<{ value: ParticipationStatus; label: string }> = [
+  { value: "interested", label: "Interested" },
+  { value: "saved", label: "Saved" },
+  { value: "applied", label: "Applied (self-reported)" },
+  { value: "participating", label: "Participating" },
+  { value: "completed", label: "Completed" },
+  { value: "not_pursuing", label: "Not pursuing" },
+];
 
 const PAGE_SIZE = 6;
 const DIFFICULTIES = ["beginner", "intermediate", "advanced", "all_levels"] as const;
@@ -74,6 +84,17 @@ function statusStyles(status: EventApiRecord["status"]): string {
 function SavedEventCard({ item }: { item: SavedEventApiRecord }) {
   const event = item.event;
   const imageUrl = safeHttpUrl(event.cover_image_url);
+  const queryClient = useQueryClient();
+  const statusMutation = useMutation({
+    mutationFn: (nextStatus: ParticipationStatus) => savedEventsApi.updateStatus(event.id, nextStatus),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["saved-events"] });
+    },
+  });
+  const selectId = `status-${event.id}`;
+  const currentStatus = PARTICIPATION_STATUS_OPTIONS.some((o) => o.value === item.saved_status)
+    ? (item.saved_status as ParticipationStatus)
+    : "saved";
 
   return (
     <article
@@ -133,6 +154,30 @@ function SavedEventCard({ item }: { item: SavedEventApiRecord }) {
         </dl>
 
         <div className="mt-auto space-y-2 pt-5">
+          <div className="space-y-1">
+            <label htmlFor={selectId} className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              My progress
+            </label>
+            <select
+              id={selectId}
+              aria-label={`Participation status for ${event.title}`}
+              value={currentStatus}
+              disabled={statusMutation.isPending}
+              onChange={(e) => statusMutation.mutate(e.target.value as ParticipationStatus)}
+              className="w-full rounded-xl border border-white/10 bg-[#070a13] px-3 py-2 text-xs font-semibold text-slate-200 focus:border-brand-blue/40 focus:outline-none disabled:opacity-60"
+            >
+              {PARTICIPATION_STATUS_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            {statusMutation.isError && (
+              <p role="alert" className="text-[11px] text-red-300">
+                Could not update status. Please try again.
+              </p>
+            )}
+          </div>
           <BookmarkButton
             eventId={event.id}
             eventTitle={event.title}

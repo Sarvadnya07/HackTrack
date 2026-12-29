@@ -12,6 +12,7 @@ import type {
   MapResponse,
   SavedEventApiRecord,
   SavedEventListApiResponse,
+  ParticipationStatus,
   RecommendationListApiResponse,
   SearchApiResponse,
   NotificationApiRecord,
@@ -237,6 +238,13 @@ export const savedEventsApi = {
   save: async (id: string): Promise<SavedEventApiRecord> => {
     return apiRequest<SavedEventApiRecord>(`/users/me/saved-events/${requireEventId(id)}`, {
       method: "POST",
+    });
+  },
+
+  updateStatus: async (id: string, saved_status: ParticipationStatus): Promise<SavedEventApiRecord> => {
+    return apiRequest<SavedEventApiRecord>(`/users/me/saved-events/${requireEventId(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ saved_status }),
     });
   },
 

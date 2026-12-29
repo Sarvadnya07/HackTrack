@@ -110,6 +110,14 @@ export interface MapResponse {
 }
 
 /** Backend GET /users/me/saved-events item contract. */
+export type ParticipationStatus =
+  | "interested"
+  | "saved"
+  | "applied"
+  | "participating"
+  | "completed"
+  | "not_pursuing";
+
 export interface SavedEventApiRecord {
   event: EventApiRecord;
   saved_at: string;

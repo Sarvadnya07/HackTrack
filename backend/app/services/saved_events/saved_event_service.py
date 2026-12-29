@@ -87,3 +87,27 @@ class SavedEventService:
             except Exception:  # noqa: BLE001 - preserve the original failure
                 pass
             raise SavedEventStorageError() from error
+
+    async def update_status(
+        self,
+        user_id: uuid.UUID,
+        event_id: uuid.UUID,
+        *,
+        status: str,
+    ) -> SavedEventRead:
+        try:
+            updated = await self.repository.update_status(user_id, event_id, status=status)
+            if updated is None:
+                raise SavedEventNotFoundError()
+            saved, event = updated
+            payload = self._read(saved, event)
+            await self.repository.db.commit()
+            return payload
+        except SavedEventNotFoundError:
+            raise
+        except Exception as error:  # noqa: BLE001 - transaction boundary
+            try:
+                await self.repository.db.rollback()
+            except Exception:  # noqa: BLE001 - preserve the original failure
+                pass
+            raise SavedEventStorageError() from error

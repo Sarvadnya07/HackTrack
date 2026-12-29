@@ -119,3 +119,21 @@ class SavedEventRepository:
             )
         )
         return int(result.rowcount or 0)
+
+    async def update_status(
+        self,
+        user_id: uuid.UUID,
+        event_id: uuid.UUID,
+        *,
+        status: str,
+    ) -> tuple[SavedEvent, Event] | None:
+        saved = await self.get_saved(user_id, event_id)
+        if saved is None:
+            return None
+        event = await self.get_event(event_id)
+        if event is None or event.status == "draft":
+            return None
+        saved.status = status
+        saved.updated_at = datetime.now(timezone.utc)
+        await self.db.flush()
+        return saved, event

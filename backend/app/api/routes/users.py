@@ -12,7 +12,7 @@ from app.logging_config import log_dependency_failure
 from app.models.user import User
 from app.repositories.saved_event_repository import SavedEventRepository
 from app.schemas.event import EventPagination
-from app.schemas.saved_event import SavedEventList, SavedEventRead
+from app.schemas.saved_event import SavedEventList, SavedEventRead, SavedEventUpdate
 from app.schemas.user import UserRead, UserUpdate
 from app.services.profile_service import apply_profile_updates
 from app.services.saved_events.saved_event_service import (
@@ -156,6 +156,24 @@ async def save_my_saved_event(
         raise _saved_event_storage_http_error(error, "users.saved_events.save", "POST") from None
     response.status_code = status.HTTP_201_CREATED if created else status.HTTP_200_OK
     return payload
+
+
+@router.patch("/me/saved-events/{event_id}", response_model=SavedEventRead)
+async def update_my_saved_event_status(
+    event_id: uuid.UUID,
+    body: SavedEventUpdate,
+    response: Response,
+    db: DbDep,
+    user: User = Depends(get_current_active_user),
+) -> SavedEventRead:
+    response.headers["Cache-Control"] = "no-store"
+    service = SavedEventService(SavedEventRepository(db))
+    try:
+        return await service.update_status(user.id, event_id, status=body.saved_status)
+    except SavedEventNotFoundError:
+        raise _saved_event_not_found() from None
+    except SavedEventStorageError as error:
+        raise _saved_event_storage_http_error(error, "users.saved_events.update_status", "PATCH") from None
 
 
 @router.delete("/me/saved-events/{event_id}", status_code=status.HTTP_204_NO_CONTENT)
