@@ -118,8 +118,9 @@ Copy `.env.example` to `.env` and use local-only values. Do not commit `.env` or
 
 ## 🚀 Performance & Security
 
-*   **Next.js Build**: Verified production build generates **28/28 routes** cleanly (`tsc --noEmit` 0 errors, `npm run lint` 0 errors / 129 warnings).
-*   **Authentication & Security**: Legacy HttpOnly session cookies with Redis-backed revocation/rate limiting, double-submit CSRF + Origin validation, and deny-by-default PostgreSQL RBAC (`WORKOS_AUTH_MODE=legacy`). WorkOS AuthKit integration remains deferred (see [`docs/stabilization/DEFERRED_WORK.md`](docs/stabilization/DEFERRED_WORK.md)).
+*   **Next.js Build**: Verified production build generates all app and API routes cleanly (`tsc --noEmit` 0 errors, `npm run lint` 0 errors / 88 warnings, 23/23 frontend unit tests, 39/39 Playwright E2E tests in CI).
+*   **Backend & CI**: 369/369 pytest tests passing against PostgreSQL 19 + Redis 8, linear Alembic migrations (`001` → `011_event_submissions`), CodeQL and Dependency Review passing on `master`.
+*   **Authentication & Security**: Legacy HttpOnly session cookies with Redis-backed revocation/rate limiting, double-submit CSRF + Origin validation, and deny-by-default PostgreSQL RBAC. WorkOS AuthKit integration (`legacy`, `parallel`, `workos` modes) is merged via PR #33 (`docs/authkit-end-to-end.md`); live hosted WorkOS Staging verification remains pending owner configuration.
 *   **License Status**: The `LICENSE` file is currently empty (`NOASSERTION`). Maintainer decision on license choice (MIT, Apache-2.0, or GPL-3.0) is pending.
 
 ---

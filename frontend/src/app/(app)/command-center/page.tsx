@@ -11,6 +11,9 @@ export default function FutureAICommandCenter() {
   return (
     <>
       <div className="space-y-8 max-w-6xl">
+        <div role="note" className="rounded-xl border border-amber-400/20 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
+          <strong>Preview — Static Demo UI:</strong> Forecasting and command widgets are illustrative previews and are not backed by autonomous ML pipelines.
+        </div>
         
         {/* Header */}
         <section className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/5 pb-4">
@@ -24,8 +27,8 @@ export default function FutureAICommandCenter() {
             </p>
           </div>
 
-          <div className="flex items-center gap-1.5 text-[9px] font-bold text-brand-purple bg-brand-purple/10 border border-brand-purple/20 px-2.5 py-1.5 rounded-full uppercase tracking-wider animate-pulse-slow">
-            <Brain className="h-4 w-4" /> CommandCenter Active
+          <div className="flex items-center gap-1.5 text-[9px] font-bold text-amber-300 bg-amber-500/10 border border-amber-400/20 px-2.5 py-1.5 rounded-full uppercase tracking-wider">
+            <Brain className="h-4 w-4" /> Preview Demo Mode
           </div>
         </section>
 

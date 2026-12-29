@@ -352,6 +352,25 @@ export interface AnalyticsOpsResponse {
   computed_at: string;
 }
 
+/** Backend GET /admin/users response contract. */
+export interface AdminUserRecord {
+  id: string;
+  name: string;
+  email: string;
+  role: "user" | "admin" | "super_admin";
+  is_active: boolean;
+  is_verified: boolean;
+  created_at: string;
+}
+
+export interface AdminUserListResponse {
+  data: AdminUserRecord[];
+  total: number;
+  page: number;
+  limit: number;
+  has_next: boolean;
+}
+
 /** Backend GET /admin/audit-logs response contract. */
 export interface AdminAuditLogRecord {
   id: string;

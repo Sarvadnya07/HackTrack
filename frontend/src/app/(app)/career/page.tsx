@@ -10,6 +10,9 @@ export default function CareerAI() {
 
   return (
     <div className="space-y-8 max-w-6xl mx-auto p-4 md:p-8">
+      <div role="note" className="rounded-xl border border-amber-400/20 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
+        <strong>Preview — Static Demo UI:</strong> Skill-gap and resume-impact views currently display sample client-side content and are not yet connected to live backend analytics.
+      </div>
       <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/5 pb-4">
         <div className="space-y-1">
           <h2 className="text-2xl font-bold tracking-tight text-white">Career Intelligence</h2>

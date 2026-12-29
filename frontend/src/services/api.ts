@@ -21,6 +21,7 @@ import type {
   NotificationPreferences,
   AnalyticsOverviewResponse,
   AnalyticsOpsResponse,
+  AdminUserListResponse,
   AdminAuditLogListResponse,
   SourceCatalogItem,
   EventSubmissionRecord,
@@ -398,6 +399,11 @@ export async function getSourceCatalog(): Promise<SourceCatalogItem[]> {
 }
 
 export const adminApi = {
+  users: async (page = 1, limit = 20): Promise<AdminUserListResponse> => {
+    return apiRequest<AdminUserListResponse>(
+      `/admin/users?page=${encodeURIComponent(String(page))}&limit=${encodeURIComponent(String(limit))}`,
+    );
+  },
   auditLogs: async (limit = 25): Promise<AdminAuditLogListResponse> => {
     return apiRequest<AdminAuditLogListResponse>(`/admin/audit-logs?limit=${encodeURIComponent(String(limit))}`);
   },

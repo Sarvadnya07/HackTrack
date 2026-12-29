@@ -88,6 +88,9 @@ export default function CommunityFeed() {
   return (
     <>
       <div className="space-y-6 max-w-6xl">
+        <div role="note" className="rounded-xl border border-amber-400/20 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
+          <strong>Preview — Local Demo Feed:</strong> Sample posts and interactions on this page are stored in local component state only and are not persisted to PostgreSQL.
+        </div>
         
         {/* Main Feed split grid layout */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, Clock, Database, RotateCw, Server, ShieldCheck } from "lucide-react";
+import { Activity, Clock, Database, RotateCw, Server, ShieldCheck, Users } from "lucide-react";
 import { adminApi, analyticsApi, getSourceCatalog, submissionsApi } from "@/services/api";
 import type { JobRunSummary } from "@/types";
 
@@ -72,6 +72,11 @@ export default function AdminOverviewPage() {
     queryFn: () => adminApi.auditLogs(20),
   });
 
+  const usersQuery = useQuery({
+    queryKey: ["admin", "users"],
+    queryFn: () => adminApi.users(1, 20),
+  });
+
   const reviewMutation = useMutation({
     mutationFn: ({ id, action, note }: { id: string; action: "approve" | "reject" | "request_changes"; note?: string }) =>
       submissionsApi.review(id, action, note),
@@ -88,6 +93,7 @@ export default function AdminOverviewPage() {
   const activity = ops?.activity_counts_7d ?? [];
   const pendingSubs = pendingSubsQuery.data?.data ?? [];
   const auditLogs = auditLogsQuery.data?.data ?? [];
+  const adminUsers = usersQuery.data?.data ?? [];
 
   return (
     <div className="space-y-6">
@@ -108,6 +114,7 @@ export default function AdminOverviewPage() {
             void overviewQuery.refetch();
             void sourcesQuery.refetch();
             void auditLogsQuery.refetch();
+            void usersQuery.refetch();
           }}
           className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-[#090e19] px-3 py-2 text-xs font-semibold text-slate-200 hover:border-brand-blue/40"
         >
@@ -441,6 +448,73 @@ export default function AdminOverviewPage() {
                       {entry.target_id ? `:${entry.target_id.slice(0, 8)}` : ""}
                     </td>
                     <td className="py-2.5 text-slate-400">{formatTs(entry.created_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* User Directory */}
+      <section aria-label="User directory" className="rounded-2xl border border-white/5 bg-[#090e19] p-5">
+        <div className="flex items-center justify-between">
+          <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">
+            <Users className="h-4 w-4 text-brand-blue" aria-hidden="true" /> User Directory
+          </h2>
+          {usersQuery.data && (
+            <span className="text-xs text-slate-500">{usersQuery.data.total} accounts</span>
+          )}
+        </div>
+        {usersQuery.isPending && (
+          <div className="mt-3 space-y-2" role="status" aria-label="Loading users">
+            {[0, 1].map((i) => (
+              <div key={i} className="h-9 animate-pulse rounded-lg bg-white/[0.03]" />
+            ))}
+          </div>
+        )}
+        {usersQuery.isError && (
+          <p role="alert" className="mt-3 text-xs text-red-300">
+            {(usersQuery.error as { message?: string })?.message || "User directory could not be loaded."}
+          </p>
+        )}
+        {usersQuery.data && adminUsers.length === 0 && (
+          <p className="mt-3 text-sm text-slate-500">No accounts found.</p>
+        )}
+        {adminUsers.length > 0 && (
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[600px] text-left text-xs">
+              <thead>
+                <tr className="border-b border-white/5 text-slate-500">
+                  <th className="pb-2 pr-4 font-semibold uppercase tracking-wider">Name</th>
+                  <th className="pb-2 pr-4 font-semibold uppercase tracking-wider">Email</th>
+                  <th className="pb-2 pr-4 font-semibold uppercase tracking-wider">Role</th>
+                  <th className="pb-2 pr-4 font-semibold uppercase tracking-wider">Status</th>
+                  <th className="pb-2 font-semibold uppercase tracking-wider">Joined</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5">
+                {adminUsers.map((account) => (
+                  <tr key={account.id} className="text-slate-300">
+                    <td className="py-2.5 pr-4 font-semibold text-white">{account.name}</td>
+                    <td className="py-2.5 pr-4 font-mono text-[11px] text-slate-300">{account.email}</td>
+                    <td className="py-2.5 pr-4">
+                      <span className="inline-flex rounded border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-200">
+                        {account.role}
+                      </span>
+                    </td>
+                    <td className="py-2.5 pr-4">
+                      <span
+                        className={`inline-flex rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                          account.is_active
+                            ? "border-brand-emerald/30 bg-brand-emerald/10 text-brand-emerald"
+                            : "border-red-500/30 bg-red-950/30 text-red-300"
+                        }`}
+                      >
+                        {account.is_active ? "Active" : "Inactive"}
+                      </span>
+                    </td>
+                    <td className="py-2.5 text-slate-400">{formatTs(account.created_at)}</td>
                   </tr>
                 ))}
               </tbody>
