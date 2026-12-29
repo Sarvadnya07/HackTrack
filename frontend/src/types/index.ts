@@ -344,6 +344,7 @@ export interface JobRunSummary {
   finished_at: string | null;
   duration_ms: number | null;
   summary: Record<string, unknown> | null;
+  error?: string | null;
 }
 
 export interface AnalyticsOpsResponse {

@@ -62,6 +62,7 @@ class JobRunSummary(BaseModel):
     finished_at: datetime | None
     duration_ms: int | None
     summary: dict | None
+    error: str | None = None
 
 
 class AnalyticsOpsResponse(BaseModel):
@@ -218,6 +219,7 @@ async def get_analytics_ops(
                 finished_at=r.finished_at,
                 duration_ms=r.duration_ms,
                 summary=r.summary,
+                error=r.error[:500] if r.error else None,
             )
             for r in runs
         ],

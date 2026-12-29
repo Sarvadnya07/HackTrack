@@ -356,7 +356,7 @@ export default function AdminOverviewPage() {
                   <th className="pb-2 pr-4 font-semibold uppercase tracking-wider">Attempts</th>
                   <th className="pb-2 pr-4 font-semibold uppercase tracking-wider">Duration</th>
                   <th className="pb-2 pr-4 font-semibold uppercase tracking-wider">Started</th>
-                  <th className="pb-2 font-semibold uppercase tracking-wider">Summary</th>
+                  <th className="pb-2 font-semibold uppercase tracking-wider">Summary / Error</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5">
@@ -372,7 +372,13 @@ export default function AdminOverviewPage() {
                     <td className="py-2.5 pr-4 font-mono">{run.duration_ms !== null ? `${run.duration_ms} ms` : "—"}</td>
                     <td className="py-2.5 pr-4 text-slate-400">{formatTs(run.started_at)}</td>
                     <td className="py-2.5 font-mono text-[11px] text-slate-400">
-                      {run.summary ? JSON.stringify(run.summary) : "—"}
+                      {run.error ? (
+                        <span className="text-red-300">{run.error}</span>
+                      ) : run.summary ? (
+                        JSON.stringify(run.summary)
+                      ) : (
+                        "—"
+                      )}
                     </td>
                   </tr>
                 ))}
