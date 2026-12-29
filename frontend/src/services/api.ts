@@ -315,7 +315,7 @@ export interface SearchParams {
   start_to?: string;
   deadline_before?: string;
   has_prize?: boolean;
-  sort_by?: "start_date" | "created_at" | "published_at" | "registration_deadline" | "title";
+  sort_by?: "relevance" | "start_date" | "created_at" | "published_at" | "registration_deadline" | "title";
   sort_order?: "asc" | "desc";
   page?: number;
   page_size?: number;

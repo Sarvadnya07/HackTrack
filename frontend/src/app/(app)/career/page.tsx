@@ -128,7 +128,7 @@ export default function CareerAI() {
                     <div className="flex items-start justify-between gap-2">
                       <h3 className="text-sm font-bold text-white line-clamp-1">{rec.event.title}</h3>
                       <span className="shrink-0 rounded border border-brand-emerald/30 bg-brand-emerald/10 px-2 py-0.5 font-mono text-[10px] font-bold text-brand-emerald">
-                        Score {Math.round(rec.relevance_score)}
+                        Score {rec.relevance_score.toFixed(2)}
                       </span>
                     </div>
                     {rec.reasons.length > 0 && (

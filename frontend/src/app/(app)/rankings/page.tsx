@@ -63,9 +63,9 @@ export default function Rankings() {
           <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-brand-blue">
             <BarChart3 className="h-4 w-4" aria-hidden="true" /> Live Ecosystem Metrics
           </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-white">Ecosystem Rankings</h1>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-white">Ecosystem Analytics</h1>
           <p className="mt-1 text-xs font-medium text-slate-400">
-            Real PostgreSQL opportunity counts grouped by category, city, and format. No fabricated leaderboards.
+            Real PostgreSQL opportunity counts grouped by category, city, and format. There is no college leaderboard dataset yet — no fabricated rankings are shown.
           </p>
         </div>
         <div className="flex items-center gap-2">
