@@ -256,3 +256,75 @@ def test_admin_audit_logs_enforces_rbac_and_returns_entries(admin_client):
     assert len(body["data"]) == 1
     assert body["data"][0]["action"] == "submission.approve"
     assert body["data"][0]["actor_label"] == "admin@hacktrack-qa.com"
+
+
+def test_admin_jobs_list_and_manual_trigger_enforce_rbac_and_audit(admin_client, monkeypatch):
+    app, users = admin_client
+    added_records = []
+
+    class JobDb:
+        async def execute(self, statement):
+            params = statement.compile().params
+            user_id = next((find_uuid(value) for value in params.values() if find_uuid(value)), None)
+            return Result(value=next((user for user in users if user.id == user_id), None))
+
+        def add(self, obj):
+            added_records.append(obj)
+
+        async def commit(self):
+            return None
+
+        async def rollback(self):
+            return None
+
+    async def override_job_db():
+        yield JobDb()
+
+    async def fake_run_job(db, job_name, fn, **kwargs):
+        assert job_name == "detect_stale_events"
+        assert kwargs.get("max_retries") == 0
+        run = type("FakeRun", (), {})()
+        run.id = uuid.uuid4()
+        run.job_name = job_name
+        run.status = "succeeded"
+        run.attempts = 1
+        run.duration_ms = 12
+        run.summary = {"events_marked_completed": 0}
+        run.error = None
+        return run
+
+    monkeypatch.setattr(admin, "run_job", fake_run_job)
+    app.dependency_overrides[get_db] = override_job_db
+
+    with TestClient(app) as client:
+        assert client.get("/admin/jobs").status_code == 401
+        assert client.post("/admin/jobs/detect_stale_events/run").status_code == 401
+
+    request_as(app, next(user for user in users if user.role == "user"))
+    with TestClient(app) as client:
+        assert client.get("/admin/jobs").status_code == 403
+        assert client.post("/admin/jobs/detect_stale_events/run").status_code == 403
+
+    admin_user = next(user for user in users if user.role == "admin")
+    request_as(app, admin_user)
+    with TestClient(app) as client:
+        list_resp = client.get("/admin/jobs")
+        assert list_resp.status_code == 200
+        assert list_resp.headers.get("cache-control") == "no-store"
+        assert "detect_stale_events" in list_resp.json()
+        assert "ingest_devpost" in list_resp.json()
+
+        missing_resp = client.post("/admin/jobs/does_not_exist/run")
+        assert missing_resp.status_code == 404
+
+        run_resp = client.post("/admin/jobs/detect_stale_events/run")
+        assert run_resp.status_code == 200
+        assert run_resp.headers.get("cache-control") == "no-store"
+        payload = run_resp.json()
+        assert payload["job_name"] == "detect_stale_events"
+        assert payload["status"] == "succeeded"
+        assert payload["summary"] == {"events_marked_completed": 0}
+
+    assert len(added_records) == 1
+    assert added_records[0].action == "job.run_manual:detect_stale_events"
+    assert added_records[0].actor_label == admin_user.email

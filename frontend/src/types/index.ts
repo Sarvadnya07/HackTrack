@@ -371,6 +371,17 @@ export interface AdminUserListResponse {
   has_next: boolean;
 }
 
+/** Backend POST /admin/jobs/{job_name}/run response contract. */
+export interface AdminJobRunResult {
+  id: string;
+  job_name: string;
+  status: "running" | "succeeded" | "failed" | "timed_out";
+  attempts: number;
+  duration_ms: number | null;
+  summary: Record<string, unknown> | null;
+  error: string | null;
+}
+
 /** Backend GET /admin/audit-logs response contract. */
 export interface AdminAuditLogRecord {
   id: string;

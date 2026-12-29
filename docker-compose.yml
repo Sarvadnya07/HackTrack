@@ -1,5 +1,3 @@
-version: "3.9"
-
 # ─────────────────────────────────────────────────────────────
 # HackTrack — Full Stack Docker Compose (Development)
 # Services: frontend (Next.js) | backend (FastAPI) | db (PostgreSQL) | redis | worker (Celery)

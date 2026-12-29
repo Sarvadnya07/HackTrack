@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, Clock, Database, RotateCw, Server, ShieldCheck, Users } from "lucide-react";
+import { Activity, Clock, Database, Play, RotateCw, Server, ShieldCheck, Users } from "lucide-react";
 import { adminApi, analyticsApi, getSourceCatalog, submissionsApi } from "@/services/api";
 import type { JobRunSummary } from "@/types";
 
@@ -77,6 +77,20 @@ export default function AdminOverviewPage() {
     queryFn: () => adminApi.users(1, 20),
   });
 
+  const jobsQuery = useQuery({
+    queryKey: ["admin", "jobs"],
+    queryFn: () => adminApi.jobs(),
+  });
+
+  const runJobMutation = useMutation({
+    mutationFn: (jobName: string) => adminApi.runJob(jobName),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["analytics", "ops"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin", "audit-logs"] });
+      void queryClient.invalidateQueries({ queryKey: ["analytics", "overview"] });
+    },
+  });
+
   const reviewMutation = useMutation({
     mutationFn: ({ id, action, note }: { id: string; action: "approve" | "reject" | "request_changes"; note?: string }) =>
       submissionsApi.review(id, action, note),
@@ -94,6 +108,7 @@ export default function AdminOverviewPage() {
   const pendingSubs = pendingSubsQuery.data?.data ?? [];
   const auditLogs = auditLogsQuery.data?.data ?? [];
   const adminUsers = usersQuery.data?.data ?? [];
+  const registeredJobs = jobsQuery.data ?? [];
 
   return (
     <div className="space-y-6">
@@ -277,10 +292,47 @@ export default function AdminOverviewPage() {
 
       {/* Recent Background Job Runs */}
       <section aria-label="Background job runs" className="rounded-2xl border border-white/5 bg-[#090e19] p-5">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-xs font-bold uppercase tracking-wider text-slate-300">Recent Background Job Runs</h2>
           {ops && <span className="text-xs text-slate-500">{jobRuns.length} recorded</span>}
         </div>
+
+        {registeredJobs.length > 0 && (
+          <div className="mt-4 rounded-xl border border-white/5 bg-[#070a13] p-3.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Manual Job Trigger</p>
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              {registeredJobs.map((jobName) => {
+                const isRunningThis = runJobMutation.isPending && runJobMutation.variables === jobName;
+                return (
+                  <button
+                    key={jobName}
+                    type="button"
+                    disabled={runJobMutation.isPending}
+                    onClick={() => runJobMutation.mutate(jobName)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#090e19] px-2.5 py-1.5 font-mono text-[11px] text-slate-200 hover:border-brand-blue/40 disabled:opacity-50"
+                  >
+                    <Play className="h-3 w-3 text-brand-blue" aria-hidden="true" />
+                    {isRunningThis ? `Running ${jobName}...` : jobName}
+                  </button>
+                );
+              })}
+            </div>
+            {runJobMutation.isError && (
+              <p role="alert" className="mt-2 text-xs text-red-300">
+                {(runJobMutation.error as { message?: string })?.message || "Job execution failed."}
+              </p>
+            )}
+            {runJobMutation.data && (
+              <p role="status" className="mt-2 font-mono text-[11px] text-slate-300">
+                Last run: <span className="text-white">{runJobMutation.data.job_name}</span> →{" "}
+                <span className={runJobMutation.data.status === "succeeded" ? "text-brand-emerald" : "text-amber-300"}>
+                  {runJobMutation.data.status}
+                </span>
+                {runJobMutation.data.duration_ms !== null ? ` (${runJobMutation.data.duration_ms} ms)` : ""}
+              </p>
+            )}
+          </div>
+        )}
 
         {opsQuery.isPending && (
           <div className="mt-4 space-y-2" role="status" aria-label="Loading job runs">

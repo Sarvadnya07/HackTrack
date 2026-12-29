@@ -21,6 +21,7 @@ import type {
   NotificationPreferences,
   AnalyticsOverviewResponse,
   AnalyticsOpsResponse,
+  AdminJobRunResult,
   AdminUserListResponse,
   AdminAuditLogListResponse,
   SourceCatalogItem,
@@ -409,6 +410,14 @@ export const adminApi = {
   },
   sources: async (): Promise<SourceCatalogItem[]> => {
     return apiRequest<SourceCatalogItem[]>("/admin/sources");
+  },
+  jobs: async (): Promise<string[]> => {
+    return apiRequest<string[]>("/admin/jobs");
+  },
+  runJob: async (jobName: string): Promise<AdminJobRunResult> => {
+    return apiRequest<AdminJobRunResult>(`/admin/jobs/${encodeURIComponent(jobName)}/run`, {
+      method: "POST",
+    });
   },
 };
 
