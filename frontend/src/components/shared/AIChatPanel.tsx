@@ -22,10 +22,10 @@ const getMockResponse = (text: string): ChatMessage => {
     roadmapNodes = ["1. Next.js 15 & System Design", "2. PostgreSQL Performance Tuning", "3. Docker & Kubernetes Orchestration"];
     actions = [{ label: "View Active Placement Drives", href: "/internships" }];
   } else if (text.toLowerCase().includes("hackathon") || text.toLowerCase().includes("resume")) {
-    aiText = "Based on our Pune Talent Indices, competing in 'Pune Tech Nexus' and 'SPPU Digital Odyssey' will boost your resume score by 40%!";
+    aiText = "Participating in hackathons can strengthen your portfolio with concrete shipped projects (demo guidance — live LLM is not connected):";
     actions = [
-      { label: "Add Pune Tech Nexus to Radar", href: "/dashboard" },
-      { label: "Analyze My Resume Match", href: "/career" },
+      { label: "Discover Events", href: "/discover" },
+      { label: "Open Saved Events", href: "/dashboard" },
     ];
   } else {
     aiText = `Based on your request "${text}", I recommend optimizing your career trajectory for AI pipelines and advanced web infrastructure:`;
@@ -85,8 +85,7 @@ export default function AIChatPanel() {
 
       if (config.features.useRealAIChat) {
         // Real API call
-        const res = await chatApi.send(text, messages);
-        aiMsg = res.data;
+        aiMsg = await chatApi.send(text, messages);
       } else {
         // Dev fallback: simulate network latency then return mock
         await new Promise((r) => setTimeout(r, 1100));
@@ -119,12 +118,18 @@ export default function AIChatPanel() {
           <div>
             <h4 className="text-xs font-bold text-white tracking-wider flex items-center gap-1.5 uppercase">
               HackTrack AI Coach
-              <span className="inline-flex h-1.5 w-1.5 rounded-full bg-brand-emerald shadow-[0_0_8px_rgba(34,197,94,0.8)] animate-pulse" />
+              <span className="rounded border border-amber-400/30 bg-amber-500/10 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider text-amber-300">
+                {config.features.useRealAIChat ? "API" : "Demo"}
+              </span>
             </h4>
-            <p className="text-[9px] text-slate-500 font-semibold uppercase tracking-wider">Enterprise Mentorship Agent</p>
+            <p className="text-[9px] text-slate-500 font-semibold uppercase tracking-wider">
+              {config.features.useRealAIChat ? "Connected to /api/chat" : "Simulated career guidance"}
+            </p>
           </div>
         </div>
-        <button 
+        <button
+          type="button"
+          aria-label="Reset conversation"
           onClick={() => setMessages([INITIAL_MESSAGE])}
           className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-500 hover:text-white transition-colors"
         >
@@ -243,6 +248,7 @@ export default function AIChatPanel() {
         />
         <button
           type="submit"
+          aria-label="Send message"
           className="p-2 bg-gradient-to-tr from-brand-indigo to-brand-blue text-white rounded-xl hover:shadow-[0_0_12px_rgba(79,140,255,0.4)] transition-all flex items-center justify-center"
         >
           <Send className="h-4 w-4" />

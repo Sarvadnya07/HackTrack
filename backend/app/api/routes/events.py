@@ -24,6 +24,7 @@ from app.schemas.event import (
     SaveEventRequest,
 )
 from app.schemas.saved_event import SavedEventRead
+from app.services.calendar import build_event_ics, ics_filename_for_event
 from app.services.events.event_service import EventService
 from app.services.saved_events.saved_event_service import (
     SavedEventNotFoundError,
@@ -162,6 +163,34 @@ async def get_event(event_id: uuid.UUID, db: DbDep) -> EventRead:
     if event is None:
         raise HTTPException(status_code=404, detail="Event not found")
     return EventRead.model_validate(event)
+
+
+@router.get("/{event_id}/calendar.ics")
+async def download_event_calendar(event_id: uuid.UUID, db: DbDep) -> Response:
+    """Download an RFC 5545 .ics calendar invite for a published public event."""
+    try:
+        event = await EventService(EventRepository(db)).get_public(event_id)
+    except Exception as error:
+        if is_database_unavailable(error):
+            log_dependency_failure("events.calendar", "postgresql", error, route="/events/{event_id}/calendar.ics", method="GET")
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Events service temporarily unavailable",
+                headers={"Retry-After": "5"},
+            ) from None
+        raise
+    if event is None:
+        raise HTTPException(status_code=404, detail="Event not found")
+    ics_payload = build_event_ics(event)
+    filename = ics_filename_for_event(event.title, str(event.id))
+    return Response(
+        content=ics_payload,
+        media_type="text/calendar; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "public, max-age=300",
+        },
+    )
 
 
 @router.post("/{event_id}/save", response_model=SavedEventRead, status_code=status.HTTP_200_OK, deprecated=True)

@@ -2,8 +2,9 @@
 
 import InternshipCard from "@/components/shared/InternshipCard";
 import CompanyProfileCard from "@/components/shared/CompanyProfileCard";
+import Link from "next/link";
 import { useState } from "react";
-import { Briefcase, Building2, Search, Filter, Sparkles, TrendingUp } from "lucide-react";
+import { Briefcase, Building2, Search, Info } from "lucide-react";
 
 export default function InternshipPlacementPortal() {
   const [filterQuery, setFilterQuery] = useState("");
@@ -67,6 +68,27 @@ export default function InternshipPlacementPortal() {
   return (
     <>
       <div className="space-y-8 max-w-6xl">
+        {/* Preview / Sample Data Notice */}
+        <div
+          role="status"
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-xs text-amber-200"
+        >
+          <div className="flex items-start sm:items-center gap-2.5">
+            <Info className="h-4 w-4 text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
+            <p>
+              <span className="font-bold uppercase tracking-wider text-amber-300 mr-1.5">
+                Preview / Sample Data
+              </span>
+              Live backend data for internships, placements, and partner companies is not yet connected. Showing static sample listings.
+            </p>
+          </div>
+          <Link
+            href="/discover"
+            className="shrink-0 self-start sm:self-center text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-lg border border-amber-400/30 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20 transition-colors"
+          >
+            Browse live events
+          </Link>
+        </div>
         
         {/* Header */}
         <section className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/5 pb-4">
