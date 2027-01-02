@@ -14,8 +14,10 @@ RUN addgroup --system hacktrack && adduser --system --ingroup hacktrack hacktrac
 COPY requirements/base.txt /tmp/requirements/base.txt
 RUN pip install -r /tmp/requirements/base.txt && rm -rf /tmp/requirements
 
-# Copy backend application source.
+# Copy backend application source and shared ingestion packages.
 COPY --chown=hacktrack:hacktrack backend/ /app/
+COPY --chown=hacktrack:hacktrack scrapers/ /app/scrapers/
+COPY --chown=hacktrack:hacktrack pipelines/ /app/pipelines/
 
 USER hacktrack
 

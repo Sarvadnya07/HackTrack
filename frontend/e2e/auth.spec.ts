@@ -138,7 +138,7 @@ test("allows an explicitly bootstrapped administrator to open the console", asyn
   expect(adminApiStatus).toBe(200);
   await adminLink.click();
   await expect(page).toHaveURL(/\/overview$/);
-  await expect(page.getByRole("heading", { name: "Command Center" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Admin Ops Overview" })).toBeVisible();
 });
 
 test("expires the browser session", async ({ page }) => {

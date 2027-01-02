@@ -107,6 +107,7 @@ export default function PortalLayout({ children }: PortalLayoutProps) {
   const topLinks = [
     { href: "/dashboard", label: "Saved Events", icon: Bookmark },
     { href: "/discover", label: "Discover", icon: Compass },
+    { href: "/submit", label: "Submit Event", icon: Sparkles },
     { href: "/career", label: "Career Path", icon: Briefcase },
     { href: "/workspace", label: "Workspace", icon: Grid },
   ];
@@ -169,7 +170,9 @@ export default function PortalLayout({ children }: PortalLayoutProps) {
           </Link>
 
           {/* Settings Trigger -> Opens Integrations settings cleanly */}
-          <button 
+          <button
+            type="button"
+            aria-label="Settings"
             onClick={() => setIsSettingsOpen(true)}
             className="p-2 rounded-lg bg-white/5 border border-white/5 text-slate-400 hover:text-white transition-all hover:bg-white/10"
           >

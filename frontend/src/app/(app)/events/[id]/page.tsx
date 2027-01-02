@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { ArrowLeft, CalendarDays, ExternalLink, MapPin, RotateCw } from "lucide-react";
 import { useEvent } from "@/hooks/useDiscover";
 import { BookmarkButton } from "@/components/discover/BookmarkButton";
+import { AddToCalendarButton } from "@/components/events/AddToCalendarButton";
 import type { EventApiRecord } from "@/types";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -56,7 +57,7 @@ function EventDetail({ event }: { event: EventApiRecord }) {
   const sourceUrl = safeExternalUrl(event.source_url);
 
   return (
-    <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       <Link href="/discover" className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400 transition hover:text-white">
         <ArrowLeft className="h-4 w-4" /> Back to events
       </Link>
@@ -82,13 +83,16 @@ function EventDetail({ event }: { event: EventApiRecord }) {
               {location && <span className="inline-flex items-center gap-2"><MapPin className="h-4 w-4 text-brand-blue" />{location}</span>}
             </div>
           )}
-          <div className="max-w-xs">
-            <BookmarkButton
-              eventId={event.id}
-              eventTitle={event.title}
-              saveAllowed={event.status === "published"}
-              variant="detail"
-            />
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="min-w-[200px] max-w-xs flex-1">
+              <BookmarkButton
+                eventId={event.id}
+                eventTitle={event.title}
+                saveAllowed={event.status === "published"}
+                variant="detail"
+              />
+            </div>
+            <AddToCalendarButton event={event} />
           </div>
         </div>
       </header>
@@ -151,7 +155,7 @@ function EventDetail({ event }: { event: EventApiRecord }) {
           )}
         </aside>
       </div>
-    </main>
+    </div>
   );
 }
 
@@ -177,7 +181,10 @@ export default function EventDetails() {
       <div className="mx-auto max-w-3xl px-4 py-24 text-center" role="alert">
         <h1 className="text-2xl font-bold text-white">Event details could not be loaded</h1>
         <p className="mt-3 text-sm text-slate-400">{error.message || "The event service could not be reached."}</p>
-        <button type="button" onClick={() => void eventQuery.refetch()} className="mt-6 inline-flex items-center gap-2 rounded-lg border border-white/10 px-4 py-2 text-sm font-semibold text-slate-200 hover:border-brand-blue/40"><RotateCw className="h-4 w-4" /> Try again</button>
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+          <button type="button" onClick={() => void eventQuery.refetch()} className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-4 py-2 text-sm font-semibold text-slate-200 hover:border-brand-blue/40"><RotateCw className="h-4 w-4" /> Try again</button>
+          <Link href="/discover" className="inline-flex rounded-lg border border-white/10 px-4 py-2 text-sm font-semibold text-slate-200 hover:border-brand-blue/40">Back to Discover</Link>
+        </div>
       </div>
     );
   }
@@ -187,10 +194,10 @@ export default function EventDetails() {
 
 function EventState({ title, message }: { title: string; message: string }) {
   return (
-    <main className="mx-auto max-w-3xl px-4 py-24 text-center" role="status">
+    <div className="mx-auto max-w-3xl px-4 py-24 text-center" role="status">
       <h1 className="text-2xl font-bold text-white">{title}</h1>
       <p className="mt-3 text-sm text-slate-400">{message}</p>
       <Link href="/discover" className="mt-6 inline-flex rounded-lg border border-white/10 px-4 py-2 text-sm font-semibold text-slate-200 hover:border-brand-blue/40">Back to Discover</Link>
-    </main>
+    </div>
   );
 }

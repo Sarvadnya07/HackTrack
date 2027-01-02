@@ -265,7 +265,7 @@ function SavedEventsContent() {
 
   if (!validQuery) {
     return (
-      <main className="mx-auto max-w-6xl px-4 py-16 text-center sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-6xl px-4 py-16 text-center sm:px-6 lg:px-8">
         <div role="alert" className="rounded-2xl border border-red-400/20 bg-red-950/20 p-8">
           <h1 className="text-2xl font-bold text-white">This saved events link has invalid filters</h1>
           <p className="mt-3 text-sm text-slate-400">The page, date range, difficulty, or filter length is not supported.</p>
@@ -277,7 +277,7 @@ function SavedEventsContent() {
             Reset saved events
           </button>
         </div>
-      </main>
+      </div>
     );
   }
 
@@ -286,7 +286,7 @@ function SavedEventsContent() {
   const hasFilterInputs = hasActiveFilters || Boolean(searchInput || categoryInput || eventTypeInput || cityInput);
 
   return (
-    <main className="mx-auto max-w-6xl space-y-7 pb-12">
+    <div className="mx-auto max-w-6xl space-y-7 pb-12">
       <header className="border-b border-white/5 pb-6">
         <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.22em] text-brand-blue">
           <Bookmark className="h-4 w-4" aria-hidden="true" /> Your saved events
@@ -489,7 +489,7 @@ function SavedEventsContent() {
       {!query.isPending && !query.isError && !result && (
         <p className="text-sm text-slate-400" role="status">Waiting for saved events…</p>
       )}
-    </main>
+    </div>
   );
 }
 
